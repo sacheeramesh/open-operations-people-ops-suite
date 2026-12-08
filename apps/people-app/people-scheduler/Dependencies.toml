@@ -342,9 +342,12 @@ modules = [
 [[package]]
 org = "ballerina"
 name = "url"
-version = "2.6.2"
+version = "2.6.5"
 dependencies = [
 	{org = "ballerina", name = "jballerina.java"}
+]
+modules = [
+	{org = "ballerina", packageName = "url", moduleName = "url"}
 ]
 
 [[package]]
@@ -432,7 +435,7 @@ modules = [
 [[package]]
 org = "wso2_open_operations"
 name = "people_scheduler"
-version = "1.4.4"
+version = "1.5.0"
 dependencies = [
 	{org = "ballerina", name = "http"},
 	{org = "ballerina", name = "lang.regexp"},
@@ -441,6 +444,7 @@ dependencies = [
 	{org = "ballerina", name = "sql"},
 	{org = "ballerina", name = "test"},
 	{org = "ballerina", name = "time"},
+	{org = "ballerina", name = "url"},
 	{org = "ballerinai", name = "observe"},
 	{org = "ballerinai", name = "transaction"},
 	{org = "ballerinax", name = "mysql"},
@@ -449,6 +453,7 @@ dependencies = [
 modules = [
 	{org = "wso2_open_operations", packageName = "people_scheduler", moduleName = "people_scheduler"},
 	{org = "wso2_open_operations", packageName = "people_scheduler", moduleName = "people_scheduler.database"},
-	{org = "wso2_open_operations", packageName = "people_scheduler", moduleName = "people_scheduler.email"}
+	{org = "wso2_open_operations", packageName = "people_scheduler", moduleName = "people_scheduler.email"},
+	{org = "wso2_open_operations", packageName = "people_scheduler", moduleName = "people_scheduler.google"}
 ]
 

@@ -257,3 +257,39 @@ isolated function addAdditionalManagerQuery(int employeePkId, string email, stri
         is_active = 1,
         updated_by = ${actor},
         updated_on = CURRENT_TIMESTAMP(6)`;
+
+# Fetch every employee whose photo the thumbnail sync checks: everyone who has not left,
+# except a joiner still on the placeholder work email, who has no Google profile to look up.
+#
+# Read without locking: the sync spends minutes calling Google between this read and its
+# writes, and each write is guarded on its own (see updateEmployeeThumbnailQuery).
+#
+# + return - Query to select the employees to check
+isolated function getThumbnailCandidatesQuery() returns sql:ParameterizedQuery =>
+    `SELECT
+        e.id,
+        e.employee_id,
+        e.work_email,
+        e.employee_thumbnail
+    FROM employee e
+    WHERE e.employee_status <> 'Left'
+        AND LOWER(TRIM(e.work_email)) <> ${FUTURE_JOINER_EMAIL}
+    ORDER BY e.id;`;
+
+# Set an employee's thumbnail.
+#
+# Writes only when the value differs (<=> is NULL-safe, so a first photo over an empty
+# thumbnail still counts as a change). The employee audit trigger adds a row for every write,
+# and the sync checks everyone daily, so writing unchanged values would add an audit row per
+# employee per day.
+#
+# + employeePkId - Employee table primary key
+# + thumbnail - Photo URL
+# + actor - System actor performing the update
+# + return - Query to update the employee's thumbnail
+isolated function updateEmployeeThumbnailQuery(int employeePkId, string thumbnail, string actor)
+    returns sql:ParameterizedQuery =>
+    `UPDATE employee
+    SET employee_thumbnail = ${thumbnail}, updated_by = ${actor}
+    WHERE id = ${employeePkId}
+        AND NOT (employee_thumbnail <=> ${thumbnail});`;

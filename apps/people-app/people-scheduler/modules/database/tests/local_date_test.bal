@@ -224,3 +224,27 @@ function hourlyRunsMoveEveryLiveLocationWithinAnHourOfLocalMidnight() returns er
         }
     }
 }
+
+# Five past two in the morning on 8 December in Sri Lanka, still the 7th in UTC.
+const string SRI_LANKA_TWO_AM_RUN = "2026-12-07T20:35:00Z";
+
+@test:Config {}
+function theHourIsReadInTheGivenZone() returns error? {
+    time:Utc twoAm = check time:utcFromString(SRI_LANKA_TWO_AM_RUN);
+    test:assertTrue(check isLocalHour("Asia/Colombo", 2, twoAm));
+    test:assertFalse(check isLocalHour("Asia/Colombo", 20, twoAm), "the hour is Sri Lanka's, not UTC's");
+    test:assertFalse(check isLocalHour("Asia/Colombo", 3, twoAm));
+}
+
+@test:Config {}
+function anHourOutsideTheDayIsAnError() returns error? {
+    time:Utc twoAm = check time:utcFromString(SRI_LANKA_TWO_AM_RUN);
+    test:assertTrue(isLocalHour("Asia/Colombo", 24, twoAm) is error);
+    test:assertTrue(isLocalHour("Asia/Colombo", -1, twoAm) is error);
+}
+
+@test:Config {}
+function anUnknownZoneIsAnError() returns error? {
+    time:Utc twoAm = check time:utcFromString(SRI_LANKA_TWO_AM_RUN);
+    test:assertTrue(isLocalHour("Asia/Colmbo", 2, twoAm) is error);
+}

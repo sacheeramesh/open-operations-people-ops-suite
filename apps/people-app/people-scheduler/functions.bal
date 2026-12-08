@@ -16,8 +16,10 @@
 
 import people_scheduler.database;
 import people_scheduler.email;
+import people_scheduler.google;
 
 import ballerina/log;
+import ballerina/time;
 
 const string SCHEDULER_ACTOR = "system-scheduler";
 
@@ -77,9 +79,15 @@ isolated function runScheduledChanges() returns error? {
     int failed = 0;
     foreach database:ScheduledChangeOutcome outcome in outcomes {
         match outcome.status {
-            database:SCHEDULED_CHANGE_APPLIED => { applied += 1; }
-            database:SCHEDULED_CHANGE_SUPERSEDED => { superseded += 1; }
-            _ => { failed += 1; }
+            database:SCHEDULED_CHANGE_APPLIED => {
+                applied += 1;
+            }
+            database:SCHEDULED_CHANGE_SUPERSEDED => {
+                superseded += 1;
+            }
+            _ => {
+                failed += 1;
+            }
         }
     }
 
@@ -126,4 +134,88 @@ isolated function runJoinerActivation() returns error? {
     }
 
     log:printInfo("Joiner activation sweep completed");
+}
+
+# Hour of the day, in Sri Lanka time, of the one hourly run that refreshes employee photos. The
+# default is the run at five past two in the morning, clear of the midnight run that moves Sri
+# Lankan leavers, joiners and scheduled changes.
+configurable int thumbnailSyncHour = 2;
+
+# Run the thumbnail sync, once a day: read the organization's Google directory, match every
+# employee who has not left to their profile by work email, and set or change their thumbnail
+# so it is the photo they have on Google.
+#
+# In every other hourly run it returns at once. A photo is never cleared: when Google shows
+# none, the last photo on record stays (see google:planThumbnailChanges). An employee whose work
+# email is not in the directory keeps their photo too, and is checked again the next day. Where
+# Google's link differs from the one on record, both pictures are compared and only a different
+# picture is written (see google:checkPictures), since Google relinks some photos on every call.
+#
+# + return - Error when thumbnailSyncHour is not an hour of the day, the employees could not be
+# read, the directory could not be read or came back empty, or every thumbnail write failed;
+# one write that fails, or one pair of pictures that cannot be compared, is logged and skipped
+isolated function runThumbnailSync() returns error? {
+    boolean isDue = check database:isLocalHour(database:DEFAULT_TIME_ZONE, thumbnailSyncHour, time:utcNow());
+    if !isDue {
+        log:printInfo("Thumbnail sync not due this hour", runsAtHour = thumbnailSyncHour,
+                timeZone = database:DEFAULT_TIME_ZONE);
+        return;
+    }
+    log:printInfo("Thumbnail sync started");
+
+    database:ThumbnailCandidate[] candidates = check database:getThumbnailCandidates();
+    google:PeopleClient peopleClient = check new;
+    google:Person[] directory = check peopleClient->listDirectoryPeople();
+    if directory.length() == 0 {
+        // An empty directory means Google is not sharing it with the account, not that WSO2 has
+        // no one: stop here so the run shows as failed instead of quietly changing nothing.
+        return error("The Google directory came back empty: check the token's directory.readonly "
+            + "scope and that the Workspace shares its directory");
+    }
+
+    google:EmployeePhoto[] employees = from database:ThumbnailCandidate candidate in candidates
+        select {id: candidate.id, workEmail: candidate.workEmail, thumbnail: candidate.employeeThumbnail};
+    google:ThumbnailPlan plan = google:planThumbnailChanges(employees, google:photosByEmail(directory));
+    map<database:ThumbnailCandidate> candidateById = map from database:ThumbnailCandidate candidate in candidates
+        select [candidate.id.toString(), candidate];
+
+    google:PictureFetcher fetchPicture = check google:newPictureFetcher();
+    google:CheckedChanges checked = google:checkPictures(plan.changes, fetchPicture);
+    foreach google:UncheckedChange skipped in checked.unchecked {
+        log:printWarn("Could not compare the employee's photos; keeping the one on record until the next run",
+                employeeId = candidateById.get(skipped.id.toString()).employeeId, reason = skipped.reason);
+    }
+
+    int set = 0;
+    int changed = 0;
+    int writeFailures = 0;
+    error? lastWriteError = ();
+    foreach google:ThumbnailChange change in checked.changes {
+        database:ThumbnailCandidate candidate = candidateById.get(change.id.toString());
+        boolean|error written = database:updateEmployeeThumbnail(change.id, change.thumbnail, SCHEDULER_ACTOR);
+        if written is error {
+            writeFailures += 1;
+            lastWriteError = written;
+            log:printWarn("Could not save the employee's thumbnail", written, employeeId = candidate.employeeId);
+            continue;
+        }
+        if !written {
+            // Someone set the same value in the meantime.
+            continue;
+        }
+        if change.previous is () {
+            set += 1;
+        } else {
+            changed += 1;
+        }
+    }
+
+    log:printInfo("Thumbnail sync completed", employees = candidates.length(), directoryProfiles = directory.length(),
+            set = set, changed = changed, samePicture = checked.samePicture,
+            notCompared = checked.unchecked.length(), notInDirectory = plan.notInDirectory,
+            withoutGooglePhoto = plan.withoutGooglePhoto, writeFailures = writeFailures);
+
+    if writeFailures > 0 && writeFailures == checked.changes.length() {
+        return error("Every thumbnail write failed", lastWriteError);
+    }
 }
