@@ -261,8 +261,8 @@ isolated function addAdditionalManagerQuery(int employeePkId, string email, stri
 # Fetch every employee whose photo the thumbnail sync checks: everyone who has not left,
 # except a joiner still on the placeholder work email, who has no Google profile to look up.
 #
-# Read without locking: the sync spends minutes calling Google between this read and its
-# writes, and each write is guarded on its own (see updateEmployeeThumbnailQuery).
+# Read without locking: the sync reads the Google directory and compares pictures between this
+# read and its writes, and each write is guarded on its own (see updateEmployeeThumbnailQuery).
 #
 # + return - Query to select the employees to check
 isolated function getThumbnailCandidatesQuery() returns sql:ParameterizedQuery =>

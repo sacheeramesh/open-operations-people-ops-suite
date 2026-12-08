@@ -94,7 +94,8 @@ isolated function newImageClient(string serverUrl) returns http:Client|error => 
     }
 });
 
-# Downloads the picture behind a photo link, sharing one client for Google's photo server.
+# Downloads the picture behind a photo link, sharing one client for Google's main photo server.
+# A link that is not on one of Google's photo servers is refused before any request (see splitUrl).
 #
 # + return - The downloader (see PictureFetcher), or an error when the client cannot be created
 public isolated function newPictureFetcher() returns PictureFetcher|error {

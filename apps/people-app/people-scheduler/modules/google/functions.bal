@@ -160,6 +160,9 @@ const int PICTURE_DOWNLOADS_AT_ONCE = 10;
 # Every photo link starts with this.
 const string HTTPS_PREFIX = "https://";
 
+# Google serves profile photos from this domain's servers (lh3.googleusercontent.com and others).
+const string GOOGLE_PHOTO_DOMAIN = "googleusercontent.com";
+
 # Whether a change brings a different picture, judged by the pictures both links serve.
 #
 # For some profiles Google hands out a new link to the same picture on every call, so a changed
@@ -200,20 +203,35 @@ isolated function pictureStatus(int statusCode) returns error? {
 
 # Split a photo link into the server it is on and the path asked for there.
 #
+# Only Google's photo servers are downloaded from. A thumbnail can hold any link an admin typed,
+# and the sync must not send requests to other sites, internal ones included, nor read whatever
+# they answer with: a link anywhere else counts as dead, so Google's photo replaces it unloaded.
+#
 # + photoUrl - Photo link
 # + return - The server, e.g. "https://lh3.googleusercontent.com", and the path; a DeadLink error
-# when it is not an https link, since it cannot serve a picture
+# when it is not an https link to one of Google's photo servers
 isolated function splitUrl(string photoUrl) returns [string, string]|DeadLink {
-    int? pathStart = photoUrl.indexOf("/", HTTPS_PREFIX.length());
-    if !photoUrl.startsWith(HTTPS_PREFIX) || photoUrl.length() == HTTPS_PREFIX.length()
-            || pathStart == HTTPS_PREFIX.length() {
+    if !photoUrl.startsWith(HTTPS_PREFIX) {
         return error DeadLink("The photo link is not an https link");
     }
-    if pathStart is () {
-        return [photoUrl, "/"];
+    int? pathStart = photoUrl.indexOf("/", HTTPS_PREFIX.length());
+    string host = photoUrl.substring(HTTPS_PREFIX.length(), pathStart ?: photoUrl.length()).toLowerAscii();
+    if !isGooglePhotoHost(host) {
+        return error DeadLink("The photo link is not on Google's photo servers");
     }
-    return [photoUrl.substring(0, pathStart), photoUrl.substring(pathStart)];
+    return [HTTPS_PREFIX + host, pathStart is int ? photoUrl.substring(pathStart) : "/"];
 }
+
+# Whether a host is one of Google's photo servers.
+#
+# Only letters, digits, dots and hyphens are accepted, so a link cannot pass with a port, user
+# name, query or fragment that sends the request somewhere other than the name suggests.
+#
+# + host - Host name, lower-cased
+# + return - True for googleusercontent.com and its subdomains
+isolated function isGooglePhotoHost(string host) returns boolean =>
+    re `[a-z0-9.-]+`.isFullMatch(host)
+        && (host == GOOGLE_PHOTO_DOMAIN || host.endsWith("." + GOOGLE_PHOTO_DOMAIN));
 
 # Split changes into batches checked at the same time.
 #

@@ -132,6 +132,36 @@ function aLinkThatIsNotHttpsIsDead() {
     test:assertTrue(splitUrl("") is DeadLink);
 }
 
+@test:Config {}
+function anyOfGooglesPhotoServersIsAccepted() returns error? {
+    test:assertEquals(check splitUrl("https://lh5.googleusercontent.com/a/x=s100"),
+            ["https://lh5.googleusercontent.com", "/a/x=s100"]);
+    test:assertEquals(check splitUrl("https://LH3.GoogleUserContent.com/a/x"),
+            ["https://lh3.googleusercontent.com", "/a/x"]);
+}
+
+@test:Config {}
+function aLinkOffGooglesPhotoServersIsNotLoaded() {
+    test:assertTrue(splitUrl("https://intranet.example.com/photo.png") is DeadLink);
+    test:assertTrue(splitUrl("https://localhost/photo.png") is DeadLink);
+}
+
+@test:Config {}
+function aHostOnlyLookingLikeGooglesIsNotLoaded() {
+    test:assertTrue(splitUrl("https://lh3.googleusercontent.com.example.com/x") is DeadLink);
+    test:assertTrue(splitUrl("https://evil.example#.googleusercontent.com/x") is DeadLink);
+    test:assertTrue(splitUrl("https://evil.example?.googleusercontent.com/x") is DeadLink);
+    test:assertTrue(splitUrl("https://evil.example@lh3.googleusercontent.com/x") is DeadLink);
+    test:assertTrue(splitUrl("https://lh3.googleusercontent.com:8443/x") is DeadLink);
+    test:assertTrue(splitUrl("https://notgoogleusercontent.com/x") is DeadLink);
+}
+
+@test:Config {}
+function theDownloaderRefusesALinkOffGooglesPhotoServersWithoutAsking() returns error? {
+    PictureFetcher fetchPicture = check newPictureFetcher();
+    test:assertTrue(fetchPicture("https://intranet.example.com/photo.png") is DeadLink);
+}
+
 // Batches.
 
 @test:Config {}

@@ -100,7 +100,8 @@ public type ThumbnailPlan record {|
     int withoutGooglePhoto;
 |};
 
-# A photo link that cannot serve a picture: the server no longer knows it, or it is not a link.
+# A photo link the sync cannot or will not load a picture from: the server no longer knows it, or
+# it is not an https link to one of Google's photo servers.
 public type DeadLink distinct error;
 
 # Downloads the picture a photo link serves: a DeadLink error when the link cannot serve one,
