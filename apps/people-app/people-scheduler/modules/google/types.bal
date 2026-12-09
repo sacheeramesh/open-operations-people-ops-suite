@@ -125,3 +125,44 @@ public type CheckedChanges record {|
     # Thumbnails whose pictures could not be compared: left as they are until the next run
     UncheckedChange[] unchecked;
 |};
+
+# Saves an employee's thumbnail: true when the row changed, false when it already held the photo.
+public type ThumbnailWriter isolated function (int employeePkId, string thumbnail) returns boolean|error;
+
+# A thumbnail that could not be saved.
+public type WriteFailure record {|
+    # Primary key of the employee
+    int id;
+    # Why the save failed
+    error cause;
+|};
+
+# What saving the changes came to.
+public type WriteSummary record {|
+    # First photos saved
+    int set;
+    # Photos replaced with a different picture
+    int changed;
+    # Rows that already held the photo when it was saved, so nothing was written
+    int alreadyHeld;
+    # Saves that failed; the photo on record stays until the next run
+    WriteFailure[] failures;
+|};
+
+# A photo server's answer to one request.
+type PhotoAnswer record {|
+    # HTTP status
+    int statusCode;
+    # Where a redirect points, from its Location header; nil when there is none
+    string? location;
+    # What the server says the body is, from its Content-Type header
+    string? contentType;
+    # How big the server says the body is, from its Content-Length header; nil when it does not say
+    int? contentLength;
+    # The picture, when the status is 200, the size is announced, and the type and size are
+    # acceptable (see checkPicture); empty otherwise
+    byte[] body;
+|};
+
+# Asks a photo server for one path, without following redirects.
+type PhotoRequester isolated function (string server, string path) returns PhotoAnswer|error;

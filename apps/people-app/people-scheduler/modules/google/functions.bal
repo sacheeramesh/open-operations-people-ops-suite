@@ -233,6 +233,88 @@ isolated function isGooglePhotoHost(string host) returns boolean =>
     re `[a-z0-9.-]+`.isFullMatch(host)
         && (host == GOOGLE_PHOTO_DOMAIN || host.endsWith("." + GOOGLE_PHOTO_DOMAIN));
 
+# Redirects followed from one photo link before it is given up on.
+const int MAX_PHOTO_REDIRECTS = 3;
+
+# The biggest file downloaded as a photo: 5 MB, far above a profile photo (about 6 KB).
+const int MAX_PICTURE_BYTES = 5 * 1024 * 1024;
+
+# Whether a download is a picture worth comparing: an image, no bigger than MAX_PICTURE_BYTES.
+#
+# A stored link can point at any file on Google's photo servers, and up to ten downloads run at
+# once, so a large file must not be read into the scheduler's memory.
+#
+# + contentType - What the server says the file is, from its Content-Type header
+# + size - How big it is, in bytes
+# + return - Nil for an image of acceptable size; otherwise a DeadLink error, since the link does
+# not serve a profile photo
+isolated function checkPicture(string? contentType, int size) returns DeadLink? {
+    if contentType is () || !contentType.trim().toLowerAscii().startsWith("image/") {
+        return error DeadLink("The photo link does not serve an image");
+    }
+    if size > MAX_PICTURE_BYTES {
+        return error DeadLink(string `The photo link serves a file bigger than ${MAX_PICTURE_BYTES} bytes`);
+    }
+    return;
+}
+
+# Whether an HTTP status is a redirect to follow.
+#
+# + statusCode - HTTP status
+# + return - True for 301, 302, 303, 307 and 308
+isolated function isRedirect(int statusCode) returns boolean =>
+    statusCode == 301 || statusCode == 302 || statusCode == 303 || statusCode == 307 || statusCode == 308;
+
+# Where a redirect points, as a full link.
+#
+# + server - The server that answered, e.g. "https://lh3.googleusercontent.com"
+# + location - The redirect's Location header
+# + return - The link to try next, which splitUrl checks before it is asked for; a DeadLink error
+# when the redirect does not say where
+isolated function redirectTarget(string server, string? location) returns string|DeadLink {
+    string target = (location ?: "").trim();
+    if target == "" {
+        return error DeadLink("The photo link redirected without saying where");
+    }
+    if target.startsWith("//") {
+        return "https:" + target;
+    }
+    if target.startsWith("/") {
+        return server + target;
+    }
+    return target;
+}
+
+# Download the picture behind a photo link, following redirects only to Google's photo servers.
+#
+# Every link, the first and each a redirect points to, is checked by splitUrl before it is asked
+# for, so a redirect cannot take the sync off Google's photo servers. At most three redirects are
+# followed.
+#
+# + photoUrl - Photo link
+# + request - Asks a photo server for one path, without following redirects
+# + return - The picture; a DeadLink error when the link, or a redirect, cannot serve one; another
+# error when the download did not succeed this time
+isolated function followPhotoLink(string photoUrl, PhotoRequester request) returns byte[]|error {
+    string current = photoUrl;
+    foreach int _ in 0 ... MAX_PHOTO_REDIRECTS {
+        [string, string] [server, path] = check splitUrl(current);
+        PhotoAnswer answer = check request(server, path);
+        if !isRedirect(answer.statusCode) {
+            check pictureStatus(answer.statusCode);
+            int? size = answer.contentLength;
+            if size is () {
+                // Without the size up front the body could only be checked after reading all of it.
+                return error DeadLink("The photo link does not say how big its file is");
+            }
+            check checkPicture(answer.contentType, int:max(size, answer.body.length()));
+            return answer.body;
+        }
+        current = check redirectTarget(server, answer.location);
+    }
+    return error DeadLink(string `The photo link redirected more than ${MAX_PHOTO_REDIRECTS} times`);
+}
+
 # Split changes into batches checked at the same time.
 #
 # + changes - Changes to check
@@ -309,3 +391,36 @@ public isolated function checkPictures(ThumbnailChange[] changes, PictureFetcher
     }
     return {changes: toWrite, samePicture, unchecked};
 }
+
+# Save each change, carrying on past one that fails.
+#
+# + changes - Changes to save (see checkPictures)
+# + save - Saves one thumbnail
+# + return - How many were set, changed or already held, and the saves that failed
+public isolated function writeThumbnails(ThumbnailChange[] changes, ThumbnailWriter save) returns WriteSummary {
+    int set = 0;
+    int changed = 0;
+    int alreadyHeld = 0;
+    WriteFailure[] failures = [];
+    foreach ThumbnailChange change in changes {
+        boolean|error written = save(change.id, change.thumbnail);
+        if written is error {
+            failures.push({id: change.id, cause: written});
+        } else if !written {
+            alreadyHeld += 1;
+        } else if change.previous is () {
+            set += 1;
+        } else {
+            changed += 1;
+        }
+    }
+    return {set, changed, alreadyHeld, failures};
+}
+
+# Whether every save failed, so the sync should be reported as failed rather than logged and moved
+# past. Nothing to save is not a failure.
+#
+# + written - What saving the changes came to
+# + return - True when at least one save was tried and none went through
+public isolated function everyWriteFailed(WriteSummary written) returns boolean =>
+    written.failures.length() > 0 && written.set == 0 && written.changed == 0 && written.alreadyHeld == 0;

@@ -80,11 +80,14 @@ public isolated client class PeopleClient {
 
 # An HTTP client for an image server. Photo links need no sign-in.
 #
+# It does not follow redirects itself: followPhotoLink follows them, after checking each one is
+# on Google's photo servers.
+#
 # + serverUrl - The server, e.g. "https://lh3.googleusercontent.com"
 # + return - The client, or an error when it cannot be created
 isolated function newImageClient(string serverUrl) returns http:Client|error => new (serverUrl, {
     timeout: 15.0,
-    followRedirects: {enabled: true},
+    followRedirects: {enabled: false},
     retryConfig: {
         count: 2,
         interval: 1.0,
@@ -95,16 +98,43 @@ isolated function newImageClient(string serverUrl) returns http:Client|error => 
 });
 
 # Downloads the picture behind a photo link, sharing one client for Google's main photo server.
-# A link that is not on one of Google's photo servers is refused before any request (see splitUrl).
+# A link, or a redirect, that is not on one of Google's photo servers is refused before any
+# request (see followPhotoLink).
 #
 # + return - The downloader (see PictureFetcher), or an error when the client cannot be created
 public isolated function newPictureFetcher() returns PictureFetcher|error {
     final http:Client photoServer = check newImageClient(PHOTO_SERVER_URL);
-    return isolated function(string photoUrl) returns byte[]|error {
-        [string, string] [server, path] = check splitUrl(photoUrl);
+    final PhotoRequester request = isolated function(string server, string path) returns PhotoAnswer|error {
         http:Client imageClient = server == PHOTO_SERVER_URL ? photoServer : check newImageClient(server);
         http:Response response = check imageClient->get(path);
-        check pictureStatus(response.statusCode);
-        return response.getBinaryPayload();
+        string? contentType = headerOf(response, "Content-Type");
+        string? lengthHeader = headerOf(response, "Content-Length");
+        int|error parsedLength = int:fromString(lengthHeader ?: "");
+        int? contentLength = parsedLength is int ? parsedLength : ();
+        // The body is read only for an image whose announced size is acceptable. A size limit on the
+        // client itself (responseLimits.maxEntityBodySize) is not used: in Ballerina 2201.12 it makes
+        // the client hang.
+        boolean readBody = response.statusCode == 200 && contentLength is int
+            && checkPicture(contentType, contentLength) is ();
+        return {
+            statusCode: response.statusCode,
+            location: headerOf(response, "Location"),
+            contentType,
+            contentLength,
+            body: readBody ? check response.getBinaryPayload() : []
+        };
     };
+    return isolated function(string photoUrl) returns byte[]|error {
+        return followPhotoLink(photoUrl, request);
+    };
+}
+
+# A response header's value.
+#
+# + response - HTTP response
+# + name - Header name
+# + return - The value, or nil when the response does not have the header
+isolated function headerOf(http:Response response, string name) returns string? {
+    string|http:HeaderNotFoundError value = response.getHeader(name);
+    return value is string ? value : ();
 }

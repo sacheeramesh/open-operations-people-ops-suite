@@ -186,36 +186,21 @@ isolated function runThumbnailSync() returns error? {
                 employeeId = candidateById.get(skipped.id.toString()).employeeId, reason = skipped.reason);
     }
 
-    int set = 0;
-    int changed = 0;
-    int writeFailures = 0;
-    error? lastWriteError = ();
-    foreach google:ThumbnailChange change in checked.changes {
-        database:ThumbnailCandidate candidate = candidateById.get(change.id.toString());
-        boolean|error written = database:updateEmployeeThumbnail(change.id, change.thumbnail, SCHEDULER_ACTOR);
-        if written is error {
-            writeFailures += 1;
-            lastWriteError = written;
-            log:printWarn("Could not save the employee's thumbnail", written, employeeId = candidate.employeeId);
-            continue;
-        }
-        if !written {
-            // Someone set the same value in the meantime.
-            continue;
-        }
-        if change.previous is () {
-            set += 1;
-        } else {
-            changed += 1;
-        }
+    google:WriteSummary written = google:writeThumbnails(checked.changes,
+        isolated function(int employeePkId, string thumbnail) returns boolean|error {
+            return database:updateEmployeeThumbnail(employeePkId, thumbnail, SCHEDULER_ACTOR);
+        });
+    foreach google:WriteFailure failure in written.failures {
+        log:printWarn("Could not save the employee's thumbnail", failure.cause,
+                employeeId = candidateById.get(failure.id.toString()).employeeId);
     }
 
     log:printInfo("Thumbnail sync completed", employees = candidates.length(), directoryProfiles = directory.length(),
-            set = set, changed = changed, samePicture = checked.samePicture,
+            set = written.set, changed = written.changed, samePicture = checked.samePicture,
             notCompared = checked.unchecked.length(), notInDirectory = plan.notInDirectory,
-            withoutGooglePhoto = plan.withoutGooglePhoto, writeFailures = writeFailures);
+            withoutGooglePhoto = plan.withoutGooglePhoto, writeFailures = written.failures.length());
 
-    if writeFailures > 0 && writeFailures == checked.changes.length() {
-        return error("Every thumbnail write failed", lastWriteError);
+    if google:everyWriteFailed(written) {
+        return error("Every thumbnail write failed", written.failures[written.failures.length() - 1].cause);
     }
 }
