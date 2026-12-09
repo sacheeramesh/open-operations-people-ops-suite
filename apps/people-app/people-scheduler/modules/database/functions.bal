@@ -109,6 +109,28 @@ public isolated function activateDueNewJoiners(string actor) returns JoinerActiv
     return activations;
 }
 
+# Every employee whose photo the thumbnail sync checks.
+#
+# + return - Employees who have not left and have a real work email, or an error
+public isolated function getThumbnailCandidates() returns ThumbnailCandidate[]|error {
+    stream<ThumbnailCandidate, error?> candidatesStream = databaseClient->query(getThumbnailCandidatesQuery());
+    return from ThumbnailCandidate candidate in candidatesStream
+        select candidate;
+}
+
+# Set an employee's thumbnail when it differs from what is on record.
+#
+# + employeePkId - Employee table primary key
+# + thumbnail - Photo URL
+# + actor - System actor performing the update (e.g. "system-scheduler")
+# + return - true when the row changed, false when it already held that value, or an error
+public isolated function updateEmployeeThumbnail(int employeePkId, string thumbnail, string actor)
+    returns boolean|error {
+    sql:ExecutionResult executionResult =
+        check databaseClient->execute(updateEmployeeThumbnailQuery(employeePkId, thumbnail, actor));
+    return (executionResult.affectedRowCount ?: 0) > 0;
+}
+
 # Separator between the scheduler and the person whose change it is applying.
 #
 # The scheduler performs the write, but the decision was someone's: recording only

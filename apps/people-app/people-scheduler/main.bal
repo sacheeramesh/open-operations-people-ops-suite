@@ -41,7 +41,15 @@ public function main() returns error? {
     // job's `run<JobName>()` function (defined in functions.bal), log its error if any, and track
     // it below — every job still runs even if an earlier one failed.
 
-    if leaverResult is error || scheduledChangeResult is error || joinerActivationResult is error {
+    // Last, and once a day: it reads the Google directory and downloads photos, so it runs after
+    // the jobs that must land close to midnight rather than ahead of them.
+    error? thumbnailSyncResult = runThumbnailSync();
+    if thumbnailSyncResult is error {
+        log:printError("Thumbnail sync failed", thumbnailSyncResult);
+    }
+
+    if leaverResult is error || scheduledChangeResult is error || joinerActivationResult is error
+            || thumbnailSyncResult is error {
         return error("One or more scheduled jobs failed — see logs for details");
     }
 }

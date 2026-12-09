@@ -1,3 +1,7 @@
+# Hour of the day, in Sri Lanka time, of the one hourly run that refreshes employee photos from
+# Google. Optional; defaults to 2 (the run at five past two in the morning).
+thumbnailSyncHour = 2
+
 [people_scheduler.database.dbConfig]
 host = ""
 user = ""
@@ -24,3 +28,10 @@ from = ""
 tokenUrl = ""
 clientId = ""
 clientSecret = ""
+
+# Thumbnail sync: the Google OAuth client the organization's directory is read with. The refresh
+# token needs the scope https://www.googleapis.com/auth/directory.readonly.
+[people_scheduler.google.googlePeopleConfig]
+clientId = ""
+clientSecret = ""
+refreshToken = ""

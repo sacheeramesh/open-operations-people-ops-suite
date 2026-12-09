@@ -69,6 +69,8 @@ public const RESIGNATION_DATE_ORDER_ERROR =
 # Work email stored for a new joiner whose account does not exist yet. Onboarding stores it
 # when the email is left empty; it is shared by every such joiner, so it never identifies a
 # person and is skipped by every lookup that recognises a returning employee by email.
+# Kept in step with people-scheduler's FUTURE_JOINER_EMAIL (modules/database/utils.bal), which
+# cannot import it: change both together.
 public const FUTURE_JOINER_EMAIL = "future-joiner@wso2.com";
 
 # Work email held by former employees whose real address is not on record. Like

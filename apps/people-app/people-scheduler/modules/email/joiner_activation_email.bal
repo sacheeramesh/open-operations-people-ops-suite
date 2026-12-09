@@ -20,10 +20,6 @@ import ballerina/http;
 import ballerina/log;
 import ballerina/time;
 
-# Work email the backend stores for a joiner whose account does not exist yet. Kept in step with
-# the backend's FUTURE_JOINER_EMAIL; this package cannot import it.
-const string FUTURE_JOINER_EMAIL = "future-joiner@wso2.com";
-
 # Send a summary email listing employees auto-transitioned from New joiner to Active, calling out
 # the ones still on the placeholder work email so HR can add their real one.
 #
@@ -84,7 +80,7 @@ public isolated function notifyJoinerActivation(database:JoinerActivation[] acti
 # + activation - Activated employee
 # + return - true when their work email is the future-joiner placeholder
 isolated function isPendingWorkEmail(database:JoinerActivation activation) returns boolean =>
-    activation.workEmail.trim().toLowerAscii() == FUTURE_JOINER_EMAIL;
+    activation.workEmail.trim().toLowerAscii() == database:FUTURE_JOINER_EMAIL;
 
 # Build the banner naming the activated employees still on the placeholder work email, or an
 # empty string when every one of them has a real email.
@@ -104,7 +100,7 @@ isolated function buildPendingEmailNote(database:JoinerActivation[] activations)
         string ` border-radius:4px;"><p style="margin:0; font-family:'Roboto', Helvetica, sans-serif;` +
         string ` font-size:14px; color:#6b4500;"><strong>Action needed</strong> &mdash; ` +
         string `${pendingIds.length()} employee(s) are still on the placeholder work email ` +
-        string `<em>${FUTURE_JOINER_EMAIL}</em>. Please update their work email in the ` +
+        string `<em>${database:FUTURE_JOINER_EMAIL}</em>. Please update their work email in the ` +
         string `${htmlEscape(appName)}: <strong>${string:'join(", ", ...pendingIds)}</strong></p>` +
         string `</td></tr></tbody></table>`;
 }

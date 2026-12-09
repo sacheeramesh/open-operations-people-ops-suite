@@ -86,6 +86,21 @@ public type JoinerActivation record {|
     string? timeZone;
 |};
 
+# An employee whose photo the thumbnail sync checks.
+public type ThumbnailCandidate record {|
+    # Employee table primary key
+    int id;
+    # External employee ID, for the logs; nil while one has not been assigned
+    @sql:Column {name: "employee_id"}
+    string? employeeId;
+    # Work email, which the Google profile is looked up by
+    @sql:Column {name: "work_email"}
+    string workEmail;
+    # Photo URL on record, or nil when there is none
+    @sql:Column {name: "employee_thumbnail"}
+    string? employeeThumbnail;
+|};
+
 # A change to an employee's general information waiting for its effective date.
 public type ScheduledChange record {|
     # Scheduled change id

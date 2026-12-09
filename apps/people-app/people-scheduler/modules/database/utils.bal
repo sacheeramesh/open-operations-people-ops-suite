@@ -21,6 +21,10 @@ import ballerina/time;
 # the date the summary emails are headed with.
 public const DEFAULT_TIME_ZONE = "Asia/Colombo";
 
+# Work email the backend stores for a joiner whose account does not exist yet. Kept in step with
+# the backend's FUTURE_JOINER_EMAIL; this package cannot import it.
+public const FUTURE_JOINER_EMAIL = "future-joiner@wso2.com";
+
 # The calendar date it is in a timezone at a given moment.
 #
 # + timeZone - IANA timezone name, e.g. "Asia/Colombo"
@@ -35,6 +39,25 @@ public isolated function dateIn(string timeZone, time:Utc now) returns string? {
     }
     time:Civil civil = zone.utcToCivil(now);
     return string `${civil.year}-${civil.month < 10 ? "0" : ""}${civil.month}-${civil.day < 10 ? "0" : ""}${civil.day}`;
+}
+
+# Whether it is a given hour of the day in a timezone.
+#
+# + timeZone - IANA timezone name, e.g. "Asia/Colombo"
+# + hour - Hour of the day, 0 to 23
+# + now - The moment to read the hour at
+# + return - Whether the hour has come round there, or an error for an hour outside the day or a
+# timezone the runtime does not know
+public isolated function isLocalHour(string timeZone, int hour, time:Utc now) returns boolean|error {
+    if hour < 0 || hour > 23 {
+        return error(string `Hour must be from 0 to 23, not ${hour}`);
+    }
+    // Trapped for the same reason as in dateIn: getZone panics on a name it does not know.
+    time:Zone?|error zone = trap time:getZone(timeZone);
+    if zone !is time:Zone {
+        return error(string `Unknown timezone: ${timeZone}`);
+    }
+    return zone.utcToCivil(now).hour == hour;
 }
 
 # Today's date where an employee works.
