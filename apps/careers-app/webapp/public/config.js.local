@@ -6,7 +6,9 @@ window.config = {
   ASGARDEO_REVOKE_ENDPOINT: "https://api.asgardeo.io/t/<your-asgardeo-tenant>/oauth2/revoke",
   AUTH_SIGN_IN_REDIRECT_URL: "http://localhost:3000",
   AUTH_SIGN_OUT_REDIRECT_URL: "http://localhost:3000",
-  CAREERS_BACKEND_BASE_URL: "http://localhost:9090",
+  // Locally, "/api" goes through the dev server's proxy to the backend on port 9090 (see vite.config.ts). Deployed,
+  // this is the backend's address on the Choreo gateway.
+  CAREERS_BACKEND_BASE_URL: "/api",
   // The wso2.com careers page that the Jobs link opens.
   CAREERS_SITE_URL: "https://choreolabs.com/careers#careers",
 };

@@ -27,6 +27,24 @@ export default defineConfig({
   },
   server: {
     port: 3000,
+    // Local development only: stands in for the Choreo gateway in front of the backend. With CAREERS_BACKEND_BASE_URL
+    // set to "/api" in public/config.js, the browser calls this server (same origin, so no CORS), and the request is
+    // passed to the backend on port 9090 with the ID token in x-jwt-assertion, the header the gateway sets. The backend
+    // trusts that header, so it must never be reachable except through the gateway; `vite build` has no proxy.
+    proxy: {
+      "/api": {
+        target: "http://localhost:9090",
+        rewrite: (path) => path.replace(/^\/api/, ""),
+        configure: (proxy) => {
+          proxy.on("proxyReq", (proxyReq, req) => {
+            const authorization = req.headers.authorization;
+            if (authorization?.startsWith("Bearer ")) {
+              proxyReq.setHeader("x-jwt-assertion", authorization.slice("Bearer ".length));
+            }
+          });
+        },
+      },
+    },
   },
   build: {
     outDir: "build",
