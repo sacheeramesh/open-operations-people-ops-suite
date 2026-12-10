@@ -23,11 +23,10 @@ import { type DocumentRequirements, type DocumentsStatus, type PersonalDetails, 
 import Callout from "@component/common/Callout";
 import PageContainer from "@component/common/PageContainer";
 import { ApplicationStatus, SnackMessage } from "@config/constant";
-import { useAppAuthContext } from "@context/AuthContext";
 import { loadProfile, retryApplications, setApplicationExtras } from "@slices/careersSlice/careers";
 import { enqueueSnackbarMessage } from "@slices/commonSlice/common";
 import { RootState, useAppDispatch, useAppSelector } from "@slices/store";
-import { fetchDocumentRequirements, fetchDocumentsStatus, submitDocuments } from "@utils/profileService";
+import { fetchDocumentRequirements, fetchDocumentsStatus, submitDocuments } from "@utils/careersApi";
 import { cardSx, pillButtonSx } from "@utils/styles";
 import {
   type DetailErrors,
@@ -56,7 +55,6 @@ import ReviewStep from "@view/documents/ReviewStep";
 const Documents = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { getToken } = useAppAuthContext();
   const { id: applicationId } = useParams<{ id: string }>();
   const applications = useAppSelector((state: RootState) => state.careers.applications);
   const generation = useAppSelector((state: RootState) => state.careers.sessionGeneration);
@@ -98,8 +96,7 @@ const Documents = () => {
   useEffect(() => {
     if (requirementsState !== State.idle) return;
     setRequirementsState(State.loading);
-    getToken()
-      .then(fetchDocumentRequirements)
+    fetchDocumentRequirements()
       .then((loaded) => {
         setRequirements(loaded);
         setRequirementsState(State.success);
@@ -108,7 +105,7 @@ const Documents = () => {
         setRequirementsState(State.failed);
         dispatch(enqueueSnackbarMessage({ message: SnackMessage.error.fetchDocumentRequirements, type: "error" }));
       });
-  }, [requirementsState, dispatch, getToken]);
+  }, [requirementsState, dispatch]);
 
   // Loads the earlier submission, which decides between a first submission, a change to it, or neither. Its saved
   // details replace what was filled in from the profile.
@@ -117,8 +114,7 @@ const Documents = () => {
   useEffect(() => {
     if (!applicationId) return;
     let cancelled = false;
-    getToken()
-      .then((token) => fetchDocumentsStatus(token, applicationId))
+    fetchDocumentsStatus(applicationId)
       .then((loaded) => {
         if (cancelled) return;
         setStatus(loaded);
@@ -136,7 +132,7 @@ const Documents = () => {
     return () => {
       cancelled = true;
     };
-  }, [applicationId, getToken, statusAttempt]);
+  }, [applicationId, statusAttempt]);
 
   const retryStatus = () => {
     setStatus(undefined);
@@ -162,8 +158,8 @@ const Documents = () => {
   // The form is submitted once the profile and the earlier submission are known.
   const canSubmit = profileReady && status !== undefined && status !== null;
 
-  const retryProfile = async () => {
-    dispatch(loadProfile(await getToken()));
+  const retryProfile = () => {
+    dispatch(loadProfile());
   };
 
   const chooseFile = async (key: string, file: File | undefined) => {
@@ -216,7 +212,7 @@ const Documents = () => {
     try {
       // A token that ran out while the candidate was filling in the form is renewed by the request itself, so what they
       // entered is kept.
-      await submitDocuments(await getToken(), application.id, files, details, editing);
+      await submitDocuments(application.id, files, details, editing);
       setFiles({});
       setSubmitted(true);
       // The status the application page kept is out of date now, so it is dropped and the page checks again.

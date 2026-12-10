@@ -29,8 +29,7 @@ import { useRef, useState } from "react";
 
 import type { OfferLetter } from "@/types/types";
 import CenteredSpinner from "@component/common/CenteredSpinner";
-import { useAppAuthContext } from "@context/AuthContext";
-import { fetchOfferLetter } from "@utils/profileService";
+import { fetchOfferLetter } from "@utils/careersApi";
 import { pillButtonSx } from "@utils/styles";
 
 // The frame settings that keep scripts in the letter from running.
@@ -76,7 +75,6 @@ interface OfferLetterButtonProps {
 
 // A button that opens the offer letter that was sent to the candidate, which can also be saved as a PDF.
 export const OfferLetterButton = ({ applicationId, jobTitle }: OfferLetterButtonProps) => {
-  const { getToken } = useAppAuthContext();
   const [open, setOpen] = useState(false);
   // Undefined while loading, null when there is no letter, "failed" when it could not be loaded.
   const [letter, setLetter] = useState<OfferLetter | null | undefined | "failed">(undefined);
@@ -89,8 +87,7 @@ export const OfferLetterButton = ({ applicationId, jobTitle }: OfferLetterButton
     const current = ++attempt.current;
     setLetter(undefined);
     setOpen(true);
-    getToken()
-      .then((token) => fetchOfferLetter(token, applicationId))
+    fetchOfferLetter(applicationId)
       .then((loaded) => {
         if (attempt.current === current) setLetter(loaded);
       })

@@ -18,7 +18,7 @@ import axios from "axios";
 
 import type { DocumentRequirement, DocumentRequirements } from "@/types/types";
 import { SnackMessage } from "@config/constant";
-import { SESSION_EXPIRED_ERROR } from "@utils/profileService";
+import { SESSION_EXPIRED_ERROR } from "@utils/apiService";
 
 const MEGABYTE = 1024 * 1024;
 

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AxiosError } from "axios";
 
 import { SnackMessage } from "@config/constant";
-import { SESSION_EXPIRED_ERROR } from "@utils/profileService";
+import { SESSION_EXPIRED_ERROR } from "@utils/apiService";
 import { isSessionEnded, submitFailureMessage } from "@view/documents/documentFiles";
 
 // The config reads window.config when it loads, which does not exist in these tests.

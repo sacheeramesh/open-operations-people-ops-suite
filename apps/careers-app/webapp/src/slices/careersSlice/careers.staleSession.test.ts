@@ -26,7 +26,7 @@ import reducer, {
   respondToOffer,
   updateProfile,
 } from "@slices/careersSlice/careers";
-import * as api from "@utils/profileService";
+import * as api from "@utils/careersApi";
 
 // The config reads window.config when it loads, which does not exist in these tests.
 vi.mock("@config/config", () => ({
@@ -34,8 +34,7 @@ vi.mock("@config/config", () => ({
   ServiceBaseUrl: "",
 }));
 
-vi.mock("@utils/profileService", () => ({
-  SESSION_EXPIRED_ERROR: "SessionExpiredError",
+vi.mock("@utils/careersApi", () => ({
   fetchProfile: vi.fn(),
   saveProfile: vi.fn(),
   fetchApplications: vi.fn(),
@@ -81,7 +80,7 @@ describe("requests that finish after the candidate's data is cleared", () => {
     vi.mocked(api.fetchProfile).mockReturnValue(request.promise);
     const store = newStore();
 
-    const done = store.dispatch(loadProfile("token"));
+    const done = store.dispatch(loadProfile());
     request.resolve(previousProfile);
     await done;
 
@@ -94,7 +93,7 @@ describe("requests that finish after the candidate's data is cleared", () => {
     vi.mocked(api.fetchProfile).mockReturnValue(request.promise);
     const store = newStore();
 
-    const done = store.dispatch(loadProfile("token"));
+    const done = store.dispatch(loadProfile());
     store.dispatch(clearUserData());
     request.resolve(previousProfile);
     await done;
@@ -108,7 +107,7 @@ describe("requests that finish after the candidate's data is cleared", () => {
     vi.mocked(api.fetchApplications).mockReturnValue(request.promise);
     const store = newStore();
 
-    const done = store.dispatch(loadApplications("token"));
+    const done = store.dispatch(loadApplications());
     store.dispatch(clearUserData());
     request.resolve([previousApplication]);
     await done;
@@ -122,7 +121,7 @@ describe("requests that finish after the candidate's data is cleared", () => {
     vi.mocked(api.saveProfile).mockReturnValue(request.promise);
     const store = newStore();
 
-    const done = store.dispatch(updateProfile({ idToken: "token", changes: { firstName: "Previous" } }));
+    const done = store.dispatch(updateProfile({ firstName: "Previous" }));
     store.dispatch(clearUserData());
     request.resolve(previousProfile);
     await done;
@@ -136,7 +135,7 @@ describe("requests that finish after the candidate's data is cleared", () => {
     const store = newStore();
 
     const done = store.dispatch(
-      respondToOffer({ idToken: "token", applicationId: "a1", answer: { response: "accepted" } }),
+      respondToOffer({ applicationId: "a1", answer: { response: "accepted" } }),
     );
     store.dispatch(clearUserData());
     request.reject(Object.assign(new Error("Your session has ended."), { name: "SessionExpiredError" }));
@@ -150,7 +149,7 @@ describe("requests that finish after the candidate's data is cleared", () => {
     vi.mocked(api.fetchProfile).mockReturnValue(request.promise);
     const store = newStore();
 
-    const done = store.dispatch(loadProfile("token"));
+    const done = store.dispatch(loadProfile());
     store.dispatch(clearUserData());
     request.reject(Object.assign(new Error("Your session has ended."), { name: "SessionExpiredError" }));
     await done;
@@ -165,7 +164,7 @@ describe("requests that finish after the candidate's data is cleared", () => {
     );
     const store = newStore();
 
-    await store.dispatch(loadProfile("token"));
+    await store.dispatch(loadProfile());
 
     expect(store.getState().careers.profileState).toBe(State.failed);
     expect(store.getState().careers.sessionExpired).toBe(true);
@@ -174,16 +173,16 @@ describe("requests that finish after the candidate's data is cleared", () => {
   it("keeps the applications on screen when a reload of them fails, and marks the load failed when there are none", async () => {
     vi.mocked(api.fetchApplications).mockResolvedValueOnce([previousApplication]);
     const store = newStore();
-    await store.dispatch(loadApplications("token"));
+    await store.dispatch(loadApplications());
 
     vi.mocked(api.fetchApplications).mockRejectedValueOnce(new Error("network"));
-    await store.dispatch(loadApplications("token"));
+    await store.dispatch(loadApplications());
     expect(store.getState().careers.applications).toEqual([previousApplication]);
     expect(store.getState().careers.applicationsState).toBe(State.success);
 
     const empty = newStore();
     vi.mocked(api.fetchApplications).mockRejectedValueOnce(new Error("network"));
-    await empty.dispatch(loadApplications("token"));
+    await empty.dispatch(loadApplications());
     expect(empty.getState().careers.applicationsState).toBe(State.failed);
   });
 });

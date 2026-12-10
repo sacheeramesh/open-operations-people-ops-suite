@@ -37,7 +37,6 @@ import {
   OFFER_NOT_FOUND_ERROR,
   SnackMessage,
 } from "@config/constant";
-import { useAppAuthContext } from "@context/AuthContext";
 import {
   type ApplicationExtras,
   type LoadedMark,
@@ -50,7 +49,7 @@ import {
 } from "@slices/careersSlice/careers";
 import { enqueueSnackbarMessage } from "@slices/commonSlice/common";
 import { RootState, useAppDispatch, useAppSelector } from "@slices/store";
-import { fetchDocumentsStatus, fetchInterviews } from "@utils/profileService";
+import { fetchDocumentsStatus, fetchInterviews } from "@utils/careersApi";
 import { pillButtonSx } from "@utils/styles";
 import AcceptOfferDialog from "@view/applications/components/AcceptOfferDialog";
 import ApplicationDetails from "@view/applications/components/ApplicationDetails";
@@ -66,7 +65,6 @@ const REFRESH_MIN_GAP_MS = 5_000;
 const Applications = () => {
   const navigate = useNavigate();
   const dispatch = useAppDispatch();
-  const { getToken } = useAppAuthContext();
   const applications = useAppSelector((state: RootState) => state.careers.applications);
   const applicationsState = useAppSelector((state: RootState) => state.careers.applicationsState);
   // The email the candidate signed in with, which the applications are found by.
@@ -97,8 +95,7 @@ const Applications = () => {
   useEffect(() => {
     if (!selectedId || isExtrasFresh(extras, "interviews", version)) return;
     let cancelled = false;
-    getToken()
-      .then((token) => fetchInterviews(token, selectedId))
+    fetchInterviews(selectedId)
       .then((loaded) => {
         if (!cancelled) keep(selectedId, { interviews: loaded, loaded: { interviews: markLoaded() } });
       })
@@ -107,7 +104,7 @@ const Applications = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, getToken, generation, version]);
+  }, [selectedId, generation, version]);
 
   // Raised to ask for the documents check again after it failed.
   const [documentsStatusAttempt, setDocumentsStatusAttempt] = useState(0);
@@ -125,8 +122,7 @@ const Applications = () => {
   useEffect(() => {
     if (!selectedId || !hasAcceptedOffer || isExtrasFresh(extras, "documentsStatus", version)) return;
     let cancelled = false;
-    getToken()
-      .then((token) => fetchDocumentsStatus(token, selectedId))
+    fetchDocumentsStatus(selectedId)
       .then((loaded) => {
         if (!cancelled) keep(selectedId, { documentsStatus: loaded, loaded: { documentsStatus: markLoaded() } });
       })
@@ -138,7 +134,7 @@ const Applications = () => {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedId, hasAcceptedOffer, getToken, generation, documentsStatusAttempt, version]);
+  }, [selectedId, hasAcceptedOffer, generation, documentsStatusAttempt, version]);
 
   // Reloads the applications when the candidate opens this page or returns to the tab, the window or the connection.
   const lastRefreshAt = useRef(0);
@@ -174,8 +170,7 @@ const Applications = () => {
     const answeredId = selectedApplication.id;
     setRespondingToOffer(true);
     try {
-      const token = await getToken();
-      await dispatch(respondToOffer({ idToken: token, applicationId: answeredId, answer })).unwrap();
+      await dispatch(respondToOffer({ applicationId: answeredId, answer })).unwrap();
       // The status, the dates and the deadline come from the backend, so the applications are loaded again.
       dispatch(refreshApplications());
       if (answer.response === "accepted") {

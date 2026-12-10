@@ -35,8 +35,7 @@ import PageContainer from "@component/common/PageContainer";
 import PageHeading from "@component/common/PageHeading";
 import { BRAND_ORANGE, BRAND_TINT } from "@config/brand";
 import { SnackMessage } from "@config/constant";
-import { useAppAuthContext } from "@context/AuthContext";
-import { loadProfile, profileFailed, updateProfile } from "@slices/careersSlice/careers";
+import { loadProfile, updateProfile } from "@slices/careersSlice/careers";
 import { enqueueSnackbarMessage } from "@slices/commonSlice/common";
 import { RootState, useAppDispatch, useAppSelector } from "@slices/store";
 import { isValidE164 } from "@utils/phone";
@@ -172,7 +171,6 @@ const Section = ({
 // The candidate's profile: who they are, and their contact details, each of which they can edit in place.
 const Profile = () => {
   const dispatch = useAppDispatch();
-  const { getToken } = useAppAuthContext();
   const profile = useAppSelector((state: RootState) => state.careers.profile);
   const profileState = useAppSelector((state: RootState) => state.careers.profileState);
 
@@ -180,10 +178,7 @@ const Profile = () => {
   const [form, setForm] = useState<ProfileForm>(formOf(profile));
   const [saving, setSaving] = useState(false);
 
-  const load = () =>
-    getToken()
-      .then((token) => dispatch(loadProfile(token)))
-      .catch(() => dispatch(profileFailed()));
+  const load = () => dispatch(loadProfile());
 
   const startEditing = (section: "personal" | "contact") => {
     setForm(formOf(profile));
@@ -204,8 +199,7 @@ const Profile = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const token = await getToken();
-      await dispatch(updateProfile({ idToken: token, changes })).unwrap();
+      await dispatch(updateProfile(changes)).unwrap();
       notify(SnackMessage.success.profileUpdated, "success");
       setEditing(null);
     } catch {

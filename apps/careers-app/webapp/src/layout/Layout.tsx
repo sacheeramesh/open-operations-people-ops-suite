@@ -25,15 +25,9 @@ import Footer from "@layout/footer/Footer";
 import Header from "@layout/header/Header";
 
 import { State } from "@/types/types";
-import {
-  applicationsFailed,
-  clearUserData,
-  loadApplications,
-  loadProfile,
-  profileFailed,
-} from "@slices/careersSlice/careers";
+import { clearUserData, loadApplications, loadProfile } from "@slices/careersSlice/careers";
 import { RootState, useAppDispatch, useAppSelector } from "@slices/store";
-import { consumeSignInStarted, noteForcedSignOut } from "@utils/profileService";
+import { consumeSignInStarted, noteForcedSignOut } from "@utils/session";
 import { dataNeededBy } from "@utils/routeData";
 
 // The frame of every page: the top bar, the page, and the footer. It also loads the candidate's data the open page
@@ -41,7 +35,7 @@ import { dataNeededBy } from "@utils/routeData";
 const Layout = () => {
   const location = useLocation();
   const dispatch = useAppDispatch();
-  const { getToken: getIdToken, isSignedIn, appSignOut } = useAppAuthContext();
+  const { isSignedIn, appSignOut } = useAppAuthContext();
   const applicationsState = useAppSelector((state: RootState) => state.careers.applicationsState);
   const profileState = useAppSelector((state: RootState) => state.careers.profileState);
   const sessionExpired = useAppSelector((state: RootState) => state.careers.sessionExpired);
@@ -63,24 +57,10 @@ const Layout = () => {
   useEffect(() => {
     const loadApps = needsApplications && applicationsState === State.idle;
     const loadOwnProfile = needsProfile && profileState === State.idle;
-    if (!isSignedIn || (!loadApps && !loadOwnProfile)) return;
-    // Set when the effect is replaced before the token arrives.
-    let cancelled = false;
-    getIdToken()
-      .then((token) => {
-        if (cancelled) return;
-        if (loadApps) dispatch(loadApplications(token));
-        if (loadOwnProfile) dispatch(loadProfile(token));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        if (loadApps) dispatch(applicationsFailed());
-        if (loadOwnProfile) dispatch(profileFailed());
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [isSignedIn, applicationsState, profileState, needsApplications, needsProfile, dispatch, getIdToken]);
+    if (!isSignedIn) return;
+    if (loadApps) dispatch(loadApplications());
+    if (loadOwnProfile) dispatch(loadProfile());
+  }, [isSignedIn, applicationsState, profileState, needsApplications, needsProfile, dispatch]);
 
   // Clears the candidate's data when nobody is signed in.
   useEffect(() => {

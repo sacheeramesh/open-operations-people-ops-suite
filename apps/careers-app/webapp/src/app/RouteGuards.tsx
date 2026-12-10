@@ -21,7 +21,7 @@ import { useEffect } from "react";
 import PreLoader from "@component/common/PreLoader";
 import { CareersSiteUrl } from "@config/config";
 import { useAppAuthContext } from "@context/AuthContext";
-import { hasSignInError } from "@utils/profileService";
+import { hasSignInError } from "@utils/session";
 
 // Shows the pages inside it to signed-in candidates, and sends a guest to sign in.
 export const RequireSignIn = () => {

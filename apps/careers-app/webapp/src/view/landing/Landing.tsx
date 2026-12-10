@@ -22,7 +22,7 @@ import { useEffect, useState } from "react";
 import PreLoader from "@component/common/PreLoader";
 import { useAppAuthContext } from "@context/AuthContext";
 import { emailFromLink, isValidEmail } from "@utils/email";
-import { clearForcedSignOut, forcedSignOutRecently, hasSignInError } from "@utils/profileService";
+import { clearForcedSignOut, forcedSignOutRecently, hasSignInError } from "@utils/session";
 import { pillButtonSx } from "@utils/styles";
 
 // The entry of the link in the email sent after applying: it opens the Asgardeo sign-in right away, where the

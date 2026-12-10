@@ -24,13 +24,13 @@ import {
   OfferAnswer,
   State,
 } from "@/types/types";
+import { SESSION_EXPIRED_ERROR } from "@utils/apiService";
 import {
-  SESSION_EXPIRED_ERROR,
   fetchApplications as fetchApplicationsApi,
   fetchProfile as fetchProfileApi,
   respondToOffer as respondToOfferApi,
   saveProfile as saveProfileApi,
-} from "@utils/profileService";
+} from "@utils/careersApi";
 
 // The fields of ApplicationExtras that are loaded from the backend.
 export type ExtrasField = "interviews" | "documentsStatus";
@@ -133,31 +133,20 @@ function userRequest<Arg, Result>(type: string, call: (arg: Arg) => Promise<Resu
   });
 }
 
-export const loadProfile = userRequest("careers/loadProfile", (idToken: string) =>
-  fetchProfileApi(idToken),
+export const loadProfile = userRequest<void, CandidateProfile>("careers/loadProfile", () => fetchProfileApi());
+
+export const updateProfile = userRequest("careers/updateProfile", (changes: Partial<EditableProfileFields>) =>
+  saveProfileApi(changes),
 );
 
-export const updateProfile = userRequest(
-  "careers/updateProfile",
-  ({ idToken, changes }: { idToken: string; changes: Partial<EditableProfileFields> }) =>
-    saveProfileApi(idToken, changes),
-);
-
-export const loadApplications = userRequest("careers/loadApplications", (idToken: string) =>
-  fetchApplicationsApi(idToken),
+export const loadApplications = userRequest<void, Application[]>("careers/loadApplications", () =>
+  fetchApplicationsApi(),
 );
 
 export const respondToOffer = userRequest(
   "careers/respondToOffer",
-  ({
-    idToken,
-    applicationId,
-    answer,
-  }: {
-    idToken: string;
-    applicationId: string;
-    answer: OfferAnswer;
-  }) => respondToOfferApi(idToken, applicationId, answer),
+  ({ applicationId, answer }: { applicationId: string; answer: OfferAnswer }) =>
+    respondToOfferApi(applicationId, answer),
 );
 
 const CareersSlice = createSlice({
@@ -180,14 +169,6 @@ const CareersSlice = createSlice({
         // The marks of other fields stay.
         ...(loaded && { loaded: { ...existing?.loaded, ...loaded } }),
       };
-    },
-    // Marks the profile load as failed.
-    profileFailed: (state) => {
-      state.profileState = State.failed;
-    },
-    // Marks the applications load as failed.
-    applicationsFailed: (state) => {
-      state.applicationsState = State.failed;
     },
     // Puts a failed applications load back to idle so it loads again.
     retryApplications: (state) => {
@@ -252,8 +233,6 @@ const CareersSlice = createSlice({
 
 export const {
   setApplicationExtras,
-  profileFailed,
-  applicationsFailed,
   retryApplications,
   refreshApplications,
   setApplicationsTab,
