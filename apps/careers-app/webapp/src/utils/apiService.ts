@@ -13,7 +13,6 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-
 import axios, { AxiosHeaders, type AxiosInstance, type InternalAxiosRequestConfig } from "axios";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -39,8 +38,9 @@ export class APIService {
   private static getToken: (() => Promise<string>) | null = null;
   private static renewToken: (() => Promise<string>) | null = null;
 
-  // The renewal that is running, so requests that fail together share one: a refresh token can be used only once.
-  private static renewing: Promise<string> | null = null;
+  // The latest renewal and the token it replaces. Every request refused with that token takes its result, whether it is
+  // still running or has finished, so one expired token is renewed once: a refresh token can be used only once.
+  private static renewal: { from: string; to: Promise<string> } | null = null;
 
   private static readonly instance: AxiosInstance = APIService.create();
 
@@ -54,24 +54,36 @@ export class APIService {
 
   public static setTokenRenewer(renewToken: (() => Promise<string>) | null) {
     APIService.renewToken = renewToken;
+    // A renewal belongs to the session that started it.
+    APIService.renewal = null;
   }
 
-  // A new ID token, from the renewal already running when there is one. The session has ended when none can be had.
-  private static async renewOnce(): Promise<string> {
+  // A new ID token in place of the refused one. The session has ended when none can be had.
+  private static renewOnce(refused: string): Promise<string> {
     const renew = APIService.renewToken;
-    if (!renew) throw sessionEnded();
-    if (!APIService.renewing) {
-      APIService.renewing = renew().finally(() => {
-        APIService.renewing = null;
+    if (!renew) return Promise.reject(sessionEnded());
+    if (APIService.renewal?.from !== refused) {
+      const renewal = {
+        from: refused,
+        to: renew().then(
+          (fresh) => {
+            if (!fresh) throw sessionEnded();
+            return fresh;
+          },
+          (error: unknown) => {
+            // The reason is kept for debugging a forced sign-out; the requests only learn that the session has ended.
+            console.error("The ID token could not be renewed", error);
+            throw sessionEnded();
+          },
+        ),
+      };
+      // A failed renewal is forgotten, so a later request can try again.
+      renewal.to.catch(() => {
+        if (APIService.renewal === renewal) APIService.renewal = null;
       });
+      APIService.renewal = renewal;
     }
-    try {
-      const fresh = await APIService.renewing;
-      if (!fresh) throw sessionEnded();
-      return fresh;
-    } catch {
-      throw sessionEnded();
-    }
+    return APIService.renewal.to;
   }
 
   private static create(): AxiosInstance {
@@ -81,7 +93,7 @@ export class APIService {
       if (config.tokenRenewed) return config;
       let token = APIService.getToken ? await APIService.getToken() : "";
       if (!token) {
-        token = await APIService.renewOnce();
+        token = await APIService.renewOnce("");
         config.tokenRenewed = true;
       }
       config.headers.set("Authorization", `Bearer ${token}`);
@@ -89,12 +101,18 @@ export class APIService {
     });
 
     instance.interceptors.response.use(undefined, async (error: unknown) => {
-      if (!axios.isAxiosError(error) || error.response?.status !== 401 || !error.config) throw error;
+      if (!axios.isAxiosError(error) || error.response?.status !== 401 || !error.config)
+        throw error;
       const config = error.config as RenewedConfig;
       if (config.tokenRenewed) throw sessionEnded();
-      const fresh = await APIService.renewOnce();
+      const refused = String(config.headers.get("Authorization") ?? "").replace(/^Bearer /, "");
+      const fresh = await APIService.renewOnce(refused);
       // The request is sent again as a copy, so the refused one keeps what it was sent with.
-      const retry: RenewedConfig = { ...config, headers: new AxiosHeaders(config.headers), tokenRenewed: true };
+      const retry: RenewedConfig = {
+        ...config,
+        headers: new AxiosHeaders(config.headers),
+        tokenRenewed: true,
+      };
       retry.headers.set("Authorization", `Bearer ${fresh}`);
       return instance.request(retry);
     });

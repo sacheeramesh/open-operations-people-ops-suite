@@ -17,7 +17,7 @@
 import { useAuthContext } from "@asgardeo/auth-react";
 import { useIdleTimer } from "react-idle-timer";
 
-import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import PreLoader from "@component/common/PreLoader";
 import SessionWarningDialog from "@component/common/SessionWarningDialog";
@@ -144,11 +144,17 @@ const AppAuthProvider = (props: { children: React.ReactNode }) => {
     return sdk.current.getIDToken();
   }, []);
 
-  // The calls to the backend read the ID token through these, and renew it when it has run out. They are handed over
-  // while rendering, not in an effect: the pages under this provider send requests from their own effects, which run
-  // before this component's.
-  APIService.setTokenProvider(getToken);
-  APIService.setTokenRenewer(renewToken);
+  // The calls to the backend read the ID token through these, and renew it when it has run out. They are handed over in
+  // a layout effect: the pages under this provider send requests from their own passive effects, and every layout
+  // effect of a commit runs before any passive one, while this component's passive effects would run after theirs.
+  useLayoutEffect(() => {
+    APIService.setTokenProvider(getToken);
+    APIService.setTokenRenewer(renewToken);
+    return () => {
+      APIService.setTokenProvider(null);
+      APIService.setTokenRenewer(null);
+    };
+  }, [getToken, renewToken]);
 
   const authContext: AuthContextType = useMemo(
     () => ({ appSignIn, appSignOut, isSignedIn: isAuthenticated }),

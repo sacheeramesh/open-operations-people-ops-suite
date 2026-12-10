@@ -13,7 +13,6 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-
 import axios from "axios";
 
 import {
@@ -50,8 +49,11 @@ export async function fetchProfile(): Promise<CandidateProfile> {
 }
 
 // Saves the changes to the candidate's editable details.
-export async function saveProfile(changes: Partial<EditableProfileFields>): Promise<CandidateProfile> {
-  return (await api().patch<CandidateProfile>(`${AppConfig.serviceUrls.candidates}/me`, changes)).data;
+export async function saveProfile(
+  changes: Partial<EditableProfileFields>,
+): Promise<CandidateProfile> {
+  return (await api().patch<CandidateProfile>(`${AppConfig.serviceUrls.candidates}/me`, changes))
+    .data;
 }
 
 const refused = (name: string, message: string) => Object.assign(new Error(message), { name });
@@ -62,14 +64,23 @@ export async function respondToOffer(applicationId: string, answer: OfferAnswer)
   const body =
     answer.response === "accepted"
       ? { decision: "ACCEPTED" }
-      : { decision: "DECLINED", declineReason: answer.reason, declineReasonAdditional: answer.comment || undefined };
+      : {
+          decision: "DECLINED",
+          declineReason: answer.reason,
+          declineReasonAdditional: answer.comment || undefined,
+        };
   try {
     await api().post(`${applicationUrl(applicationId)}/offer/decision`, body);
   } catch (error) {
     const status = axios.isAxiosError(error) ? error.response?.status : undefined;
     if (status === 400) {
-      const reason = axios.isAxiosError(error) ? (error.response?.data as { message?: unknown })?.message : undefined;
-      throw refused(OFFER_INVALID_ERROR, typeof reason === "string" && reason ? reason : "The answer was not accepted.");
+      const reason = axios.isAxiosError(error)
+        ? (error.response?.data as { message?: unknown })?.message
+        : undefined;
+      throw refused(
+        OFFER_INVALID_ERROR,
+        typeof reason === "string" && reason ? reason : "The answer was not accepted.",
+      );
     }
     if (status === 404) throw refused(OFFER_NOT_FOUND_ERROR, "There is no offer to answer.");
     if (status === 409) throw refused(OFFER_CONFLICT_ERROR, "The offer cannot be answered.");
@@ -90,7 +101,8 @@ export async function fetchOfferLetter(applicationId: string): Promise<OfferLett
 
 // The interviews of one of the candidate's applications, in the order they take place.
 export async function fetchInterviews(applicationId: string): Promise<ApplicationInterview[]> {
-  return (await api().get<ApplicationInterview[]>(`${applicationUrl(applicationId)}/interviews`)).data;
+  return (await api().get<ApplicationInterview[]>(`${applicationUrl(applicationId)}/interviews`))
+    .data;
 }
 
 // Whether the candidate has submitted the documents for one of their accepted offers, whether they can still change
@@ -104,7 +116,8 @@ const DOCUMENT_UPLOAD_TIMEOUT_MS = 120_000;
 
 // The documents a candidate is asked for, and the limits every file must meet.
 export async function fetchDocumentRequirements(): Promise<DocumentRequirements> {
-  return (await api().get<DocumentRequirements>(`${AppConfig.serviceUrls.documents}/requirements`)).data;
+  return (await api().get<DocumentRequirements>(`${AppConfig.serviceUrls.documents}/requirements`))
+    .data;
 }
 
 // Sends the chosen files, one per requested document, with the details and the declaration.

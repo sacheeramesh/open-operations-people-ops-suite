@@ -13,10 +13,9 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-
+import { CareersSiteRedirect, DocumentsNotOpen, RequireSignIn } from "@app/RouteGuards";
 import { Navigate, type RouteObject } from "react-router-dom";
 
-import { CareersSiteRedirect, DocumentsNotOpen, RequireSignIn } from "@app/RouteGuards";
 import { DOCUMENTS_SUBMISSION_ENABLED } from "@config/constant";
 import Layout from "@layout/Layout";
 import NotFound from "@layout/pages/NotFound";

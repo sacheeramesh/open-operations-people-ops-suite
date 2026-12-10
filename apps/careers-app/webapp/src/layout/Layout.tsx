@@ -13,22 +13,20 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-
 import { Box } from "@wso2/oxygen-ui";
 import { Outlet, useLocation, useMatches } from "react-router-dom";
 
 import { useEffect, useRef, useState } from "react";
 
+import { State } from "@/types/types";
 import SnackbarListener from "@component/common/SnackbarListener";
 import { useAppAuthContext } from "@context/AuthContext";
 import Footer from "@layout/footer/Footer";
 import Header from "@layout/header/Header";
-
-import { State } from "@/types/types";
 import { clearUserData, loadApplications, loadProfile } from "@slices/careersSlice/careers";
 import { RootState, useAppDispatch, useAppSelector } from "@slices/store";
-import { consumeSignInStarted, noteForcedSignOut } from "@utils/session";
 import { dataNeededBy } from "@utils/routeData";
+import { consumeSignInStarted, noteForcedSignOut } from "@utils/session";
 
 // The frame of every page: the top bar, the page, and the footer. It also loads the candidate's data the open page
 // needs, and signs the candidate out when the backend refuses the session.

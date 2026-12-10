@@ -37,7 +37,9 @@ const respondWith = (status: number, data: unknown = null) =>
     const response = { data, status, statusText: String(status), headers: {}, config };
     return status < 400
       ? Promise.resolve(response)
-      : Promise.reject(new AxiosError(String(status), AxiosError.ERR_BAD_REQUEST, config, null, response));
+      : Promise.reject(
+          new AxiosError(String(status), AxiosError.ERR_BAD_REQUEST, config, null, response),
+        );
   });
 const sent = () => {
   const [config] = adapter.mock.calls[0];
@@ -75,7 +77,11 @@ describe("an answer to an offer", () => {
   });
 
   it("sends a decline with its reason and the additional reason", async () => {
-    await respondToOffer("a1", { response: "declined", reason: "Compensation", comment: "Too low" });
+    await respondToOffer("a1", {
+      response: "declined",
+      reason: "Compensation",
+      comment: "Too low",
+    });
     expect(sent().body).toEqual({
       decision: "DECLINED",
       declineReason: "Compensation",

@@ -13,7 +13,6 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-
 import { Footer as OxygenFooter } from "@wso2/oxygen-ui";
 
 // The pages the footer links to.
@@ -23,7 +22,9 @@ const PRIVACY_POLICY_URL = "https://choreolabs.com/privacy-policy";
 // The footer, pinned below the page.
 const Footer = () => (
   <OxygenFooter sx={{ flexShrink: 0, px: { xs: 1.5, sm: 2, md: 3 } }}>
-    <OxygenFooter.Copyright>© {new Date().getFullYear()} Choreo Labs LLC. All rights reserved.</OxygenFooter.Copyright>
+    <OxygenFooter.Copyright>
+      © {new Date().getFullYear()} Choreo Labs LLC. All rights reserved.
+    </OxygenFooter.Copyright>
     <OxygenFooter.Link href={TERMS_OF_USE_URL} target="_blank" rel="noopener noreferrer">
       Terms & Conditions
     </OxygenFooter.Link>

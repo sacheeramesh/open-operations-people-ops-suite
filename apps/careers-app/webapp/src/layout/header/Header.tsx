@@ -13,18 +13,32 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
-
 import { Box, Button, Stack, Tooltip, Typography, useColorScheme } from "@wso2/oxygen-ui";
 import { Briefcase, ClipboardList, LogOut, Moon, Sun, User } from "@wso2/oxygen-ui-icons-react";
 import { useLocation, useNavigate } from "react-router-dom";
 
+import logoLight from "@assets/images/choreo-labs-logo-light.png";
+import logoNavy from "@assets/images/choreo-labs-logo-navy.png";
+import { BRAND_ORANGE, BRAND_TINT, useIsDark } from "@config/brand";
+import { CareersSiteUrl } from "@config/config";
 import { useAppAuthContext } from "@context/AuthContext";
 
-import logoNavy from "@assets/images/choreo-labs-logo-navy.png";
-import logoLight from "@assets/images/choreo-labs-logo-light.png";
-
-import { useIsDark } from "@config/brand";
-import { CareersSiteUrl } from "@config/config";
+// The round icon buttons of the top bar: the light and dark switch, and sign-out.
+const iconButtonSx = {
+  width: 34,
+  height: 34,
+  borderRadius: "50%",
+  border: "1px solid",
+  borderColor: "divider",
+  background: "none",
+  cursor: "pointer",
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "center",
+  color: "text.secondary",
+  transition: "color 0.15s, border-color 0.15s",
+  "&:hover": { color: "primary.main", borderColor: "primary.main" },
+};
 
 // The height of the logo and the size of the word next to it, in pixels.
 const LOGO_HEIGHT = 28;
@@ -32,7 +46,10 @@ const BRAND_WORD_SIZE = 22;
 
 // The links of the top bar. A page of this app has a path; the open positions are on the wso2.com careers page, so
 // their link has an address and opens in a new tab.
-type NavItem = { label: string; icon: typeof ClipboardList } & ({ path: string; href?: never } | { href: string; path?: never });
+type NavItem = { label: string; icon: typeof ClipboardList } & (
+  | { path: string; href?: never }
+  | { href: string; path?: never }
+);
 const NAV_ITEMS: NavItem[] = [
   { href: CareersSiteUrl, label: "Careers vacancy page", icon: Briefcase },
   { path: "/applications", label: "Applications", icon: ClipboardList },
@@ -79,8 +96,18 @@ const Header = () => {
           event.preventDefault();
           navigate("/applications");
         }}
-        aria-label={isSignedIn ? "Choreo Labs Careers: go to your applications" : "Choreo Labs Careers: see the open positions"}
-        sx={{ display: "flex", alignItems: "center", gap: "10px", textDecoration: "none", color: "text.primary" }}
+        aria-label={
+          isSignedIn
+            ? "Choreo Labs Careers: go to your applications"
+            : "Choreo Labs Careers: see the open positions"
+        }
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: "10px",
+          textDecoration: "none",
+          color: "text.primary",
+        }}
       >
         <Box
           component="img"
@@ -124,12 +151,12 @@ const Header = () => {
                     border: "none",
                     borderRadius: "10px",
                     cursor: "pointer",
-                    backgroundColor: active ? "#ff670018" : "transparent",
-                    color: active ? "#ff6700" : "text.secondary",
+                    backgroundColor: active ? BRAND_TINT.soft : "transparent",
+                    color: active ? BRAND_ORANGE : "text.secondary",
                     transition: "background-color 0.15s, color 0.15s",
                     "&:hover, &:focus-visible": {
-                      backgroundColor: active ? "#ff670018" : "action.hover",
-                      color: active ? "#ff6700" : "text.primary",
+                      backgroundColor: active ? BRAND_TINT.soft : "action.hover",
+                      color: active ? BRAND_ORANGE : "text.primary",
                     },
                   }}
                 >
@@ -142,26 +169,16 @@ const Header = () => {
 
         <Box sx={{ width: "1px", height: 24, backgroundColor: "divider", mx: 1 }} />
 
-        <Tooltip title={isDark ? "Switch to light mode" : "Switch to dark mode"} arrow disableInteractive>
+        <Tooltip
+          title={isDark ? "Switch to light mode" : "Switch to dark mode"}
+          arrow
+          disableInteractive
+        >
           <Box
             component="button"
             onClick={() => setMode(isDark ? "light" : "dark")}
             aria-label="Toggle light and dark mode"
-            sx={{
-              width: 34,
-              height: 34,
-              borderRadius: "50%",
-              border: "1px solid",
-              borderColor: "divider",
-              background: "none",
-              cursor: "pointer",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "text.secondary",
-              transition: "color 0.15s, border-color 0.15s",
-              "&:hover": { color: "primary.main", borderColor: "primary.main" },
-            }}
+            sx={iconButtonSx}
           >
             {isDark ? <Sun size={17} /> : <Moon size={17} />}
           </Box>
@@ -173,22 +190,7 @@ const Header = () => {
               component="button"
               onClick={appSignOut}
               aria-label="Sign out"
-              sx={{
-                width: 34,
-                height: 34,
-                ml: 0.5,
-                borderRadius: "50%",
-                border: "1px solid",
-                borderColor: "divider",
-                background: "none",
-                cursor: "pointer",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "text.secondary",
-                transition: "color 0.15s, border-color 0.15s",
-                "&:hover": { color: "primary.main", borderColor: "primary.main" },
-              }}
+              sx={{ ...iconButtonSx, ml: 0.5 }}
             >
               <LogOut size={16} />
             </Box>

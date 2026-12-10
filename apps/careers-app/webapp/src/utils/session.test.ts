@@ -15,7 +15,12 @@
 // under the License.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { clearForcedSignOut, forcedSignOutRecently, hasSignInError, noteForcedSignOut } from "@utils/session";
+import {
+  clearForcedSignOut,
+  forcedSignOutRecently,
+  hasSignInError,
+  noteForcedSignOut,
+} from "@utils/session";
 
 describe("the note of a forced sign-out", () => {
   const stored = new Map<string, string>();

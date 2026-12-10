@@ -21,21 +21,36 @@ import { APIService, SESSION_EXPIRED_ERROR } from "@utils/apiService";
 // Stands in for the network: answers each request with the status the test gives for the token it carries.
 const adapter = vi.fn<(config: InternalAxiosRequestConfig) => Promise<AxiosResponse>>();
 const tokenOf = (config: InternalAxiosRequestConfig) => String(config.headers.get("Authorization"));
-const answer = (config: InternalAxiosRequestConfig, status: number, data: unknown = null): Promise<AxiosResponse> => {
+const answer = (
+  config: InternalAxiosRequestConfig,
+  status: number,
+  data: unknown = null,
+): Promise<AxiosResponse> => {
   const response = { data, status, statusText: String(status), headers: {}, config };
   return status < 400
     ? Promise.resolve(response)
-    : Promise.reject(new AxiosError(String(status), AxiosError.ERR_BAD_REQUEST, config, null, response));
+    : Promise.reject(
+        new AxiosError(String(status), AxiosError.ERR_BAD_REQUEST, config, null, response),
+      );
 };
 // Accepts only the given token, and refuses any other with a 401.
-const acceptOnly = (token: string, data: unknown = []) => (config: InternalAxiosRequestConfig) =>
-  answer(config, tokenOf(config) === `Bearer ${token}` ? 200 : 401, data);
+const acceptOnly =
+  (token: string, data: unknown = []) =>
+  (config: InternalAxiosRequestConfig) =>
+    answer(config, tokenOf(config) === `Bearer ${token}` ? 200 : 401, data);
 
-const get = () => APIService.getInstance().get("/applications").then((response) => response.data);
+const get = () =>
+  APIService.getInstance()
+    .get("/applications")
+    .then((response) => response.data);
 const sentTokens = () => adapter.mock.calls.map(([config]) => tokenOf(config));
+
+// A failed renewal is logged; the tests keep the log quiet and read it from here.
+const loggedError = vi.spyOn(console, "error");
 
 beforeEach(() => {
   adapter.mockReset();
+  loggedError.mockReset().mockImplementation(() => undefined);
   APIService.getInstance().defaults.adapter = adapter;
   APIService.setTokenProvider(() => Promise.resolve("old"));
 });
@@ -83,11 +98,27 @@ describe("a request whose token was refused", () => {
   });
 
   it("ends the session when no new token can be had, without sending the request again", async () => {
-    APIService.setTokenRenewer(vi.fn().mockRejectedValue(new Error("no session")));
+    const reason = new Error("no session");
+    APIService.setTokenRenewer(vi.fn().mockRejectedValue(reason));
     adapter.mockImplementation((config) => answer(config, 401));
 
     await expect(get()).rejects.toMatchObject({ name: SESSION_EXPIRED_ERROR });
     expect(adapter).toHaveBeenCalledTimes(1);
+    // Why the renewal failed is logged, so a forced sign-out can be traced.
+    expect(loggedError).toHaveBeenCalledWith("The ID token could not be renewed", reason);
+  });
+
+  it("tries to renew again after a renewal failed", async () => {
+    const renew = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce("fresh");
+    APIService.setTokenRenewer(renew);
+    adapter.mockImplementation(acceptOnly("fresh"));
+
+    await expect(get()).rejects.toMatchObject({ name: SESSION_EXPIRED_ERROR });
+    await expect(get()).resolves.toEqual([]);
+    expect(renew).toHaveBeenCalledTimes(2);
   });
 
   it("ends the session when the new token is refused as well, after one renewal", async () => {
@@ -117,6 +148,31 @@ describe("a request whose token was refused", () => {
     await vi.waitFor(() => expect(renew).toHaveBeenCalledTimes(1));
     finish("fresh");
     await expect(both).resolves.toEqual([[], []]);
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it("is sent again with the token already renewed when it is refused after that renewal finished", async () => {
+    let current = "old";
+    APIService.setTokenProvider(() => Promise.resolve(current));
+    const renew = vi.fn(async () => {
+      current = "fresh";
+      return current;
+    });
+    APIService.setTokenRenewer(renew);
+    // The second request is answered only after the first one's renewal has finished.
+    let releaseSecond: () => void = () => undefined;
+    const secondHeld = new Promise<void>((resolve) => (releaseSecond = resolve));
+    let oldTokenRequests = 0;
+    adapter.mockImplementation(async (config) => {
+      if (tokenOf(config) === "Bearer old" && ++oldTokenRequests === 2) await secondHeld;
+      return acceptOnly("fresh")(config);
+    });
+
+    const first = get();
+    const second = get();
+    await expect(first).resolves.toEqual([]);
+    releaseSecond();
+    await expect(second).resolves.toEqual([]);
     expect(renew).toHaveBeenCalledTimes(1);
   });
 
