@@ -176,6 +176,52 @@ describe("a request whose token was refused", () => {
     expect(renew).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for a running renewal when it is refused with another token", async () => {
+    // One request is sent with the old token; the other finds no token, and starts a renewal.
+    const reads = ["old", ""];
+    let current = "old";
+    APIService.setTokenProvider(() => Promise.resolve(reads.shift() ?? current));
+    let renewalStarted: () => void = () => undefined;
+    const started = new Promise<void>((resolve) => (renewalStarted = resolve));
+    let finishRenewal: () => void = () => undefined;
+    const renewalHeld = new Promise<void>((resolve) => (finishRenewal = resolve));
+    const renew = vi.fn(async () => {
+      renewalStarted();
+      await renewalHeld;
+      current = "fresh";
+      return current;
+    });
+    APIService.setTokenRenewer(renew);
+    // The old token is refused only once the renewal is running.
+    adapter.mockImplementation(async (config) => {
+      if (tokenOf(config) === "Bearer old") await started;
+      return acceptOnly("fresh")(config);
+    });
+
+    const first = get();
+    const second = get();
+    await started;
+    // Lets the refusal of the old token arrive while the renewal is still running.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    finishRenewal();
+    await expect(first).resolves.toEqual([]);
+    await expect(second).resolves.toEqual([]);
+    expect(renew).toHaveBeenCalledTimes(1);
+  });
+
+  it("is sent again with a token renewed outside this client, without renewing it again", async () => {
+    // The sign-in code renewed the token on its own after the request was sent with the old one.
+    const reads = ["old"];
+    APIService.setTokenProvider(() => Promise.resolve(reads.shift() ?? "fresh"));
+    const renew = vi.fn().mockResolvedValue("newer");
+    APIService.setTokenRenewer(renew);
+    adapter.mockImplementation(acceptOnly("fresh"));
+
+    await expect(get()).resolves.toEqual([]);
+    expect(sentTokens()).toEqual(["Bearer old", "Bearer fresh"]);
+    expect(renew).not.toHaveBeenCalled();
+  });
+
   it("does not renew for an error that is not a refused token", async () => {
     const renew = vi.fn();
     APIService.setTokenRenewer(renew);
