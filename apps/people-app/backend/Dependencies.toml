@@ -468,7 +468,7 @@ modules = [
 [[package]]
 org = "wso2_open_operations"
 name = "people"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
 	{org = "ballerina", name = "constraint"},
 	{org = "ballerina", name = "data.csv"},
@@ -489,6 +489,7 @@ dependencies = [
 ]
 modules = [
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people"},
+	{org = "wso2_open_operations", packageName = "people", moduleName = "people.ats"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.authorization"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.database"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.email"},

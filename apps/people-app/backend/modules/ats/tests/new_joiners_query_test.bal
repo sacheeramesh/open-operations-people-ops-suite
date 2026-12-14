@@ -1,0 +1,85 @@
+// Copyright (c) 2026 WSO2 LLC. (https://www.wso2.com).
+//
+// WSO2 LLC. licenses this file to you under the Apache License,
+// Version 2.0 (the "License"); you may not use this file except
+// in compliance with the License.
+// You may obtain a copy of the License at
+//
+// http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing,
+// software distributed under the License is distributed on an
+// "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+// KIND, either express or implied.  See the License for the
+// specific language governing permissions and limitations
+// under the License.
+import ballerina/sql;
+import ballerina/test;
+
+# The query's SQL text with each bound value shown as `?` and runs of whitespace collapsed to
+# one space, so assertions do not depend on how the query is laid out.
+#
+# + query - Parameterized query to render
+# + return - SQL text with placeholders
+isolated function sqlText(sql:ParameterizedQuery query) returns string =>
+    re `\s+`.replaceAll(string:'join("?", ...query.strings), " ").trim();
+
+# The values bound to the query's placeholders, in order.
+#
+# + query - Parameterized query to read
+# + return - The bound values
+isolated function bound(sql:ParameterizedQuery query) returns anydata[] =>
+    from sql:Value value in query.insertions
+    select <anydata>value;
+
+@test:Config {}
+isolated function testNewJoinersKeepOnlyHiredApplicationsAndTheirLatestOffer() {
+    // A resent offer leaves the older offer behind; only the latest one says where the
+    // candidate stands, as in the ATS's own hired list.
+    sql:ParameterizedQuery query = getNewJoinersQuery();
+    string text = sqlText(query);
+    test:assertTrue(text.includes("cv.candidate_vacancy_status = ?"), text);
+    test:assertTrue(bound(query).indexOf("HIRED") is int, "HIRED is not bound");
+    test:assertTrue(text.includes("o.offer_id = (SELECT MAX(latest.offer_id) FROM hris_offer latest "
+            + "WHERE latest.candidate_vacancy_id = cv.candidate_vacancy_id)"), text);
+}
+
+@test:Config {}
+isolated function testNewJoinersKeepOnlyAcceptedOffers() {
+    sql:ParameterizedQuery query = getNewJoinersQuery();
+    test:assertTrue(sqlText(query).includes("o.offer_status = ?"), sqlText(query));
+    test:assertTrue(bound(query).indexOf("ACCEPTED") is int, "ACCEPTED is not bound");
+}
+
+@test:Config {}
+isolated function testNewJoinersNeverReadCompensationOrTheLetter() {
+    // These columns hold salaries and the sent letter, encrypted by the ATS. The People App has
+    // no use for them and must never hold them.
+    string text = sqlText(getNewJoinersQuery());
+    foreach string column in ["offer_monthly_salary", "offer_annual_salary", "offer_stock_options",
+            "offer_commission_bonus", "offer_ote", "offer_salary_options", "offer_letter"] {
+        test:assertFalse(text.includes(column), column);
+    }
+}
+
+@test:Config {}
+isolated function testNewJoinersReadMissingTextAsEmpty() {
+    // These ATS columns are nullable. One NULL read into a non-nullable field would end the
+    // whole result stream, so the list would fail for everyone over one bad row.
+    string text = sqlText(getNewJoinersQuery());
+    foreach string expected in [
+        "COALESCE(CAST(c.candidate_firstname AS CHAR), '') AS firstName",
+        "COALESCE(CAST(c.candidate_lastname AS CHAR), '') AS lastName",
+        "COALESCE(CAST(c.candidate_personal_email AS CHAR), '') AS personalEmail",
+        "COALESCE(v.vacancy_title, '') AS position",
+        "COALESCE(o.offer_type, '') AS offerType"
+    ] {
+        test:assertTrue(text.includes(expected), expected);
+    }
+}
+
+@test:Config {}
+isolated function testNewJoinersSoonestStartFirst() {
+    string text = sqlText(getNewJoinersQuery());
+    test:assertTrue(text.endsWith("ORDER BY o.offer_start_date"), text);
+}
