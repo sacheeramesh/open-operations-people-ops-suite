@@ -14,6 +14,7 @@
 // specific language governing permissions and limitations
 // under the License. 
 
+import people.ats;
 import people.authorization;
 import people.database;
 import people.promotion;
@@ -1155,6 +1156,30 @@ service http:InterceptableService / on new http:Listener(9090) {
             return <http:InternalServerError>{body: {message: customError}};
         }
         return houses;
+    }
+
+    # The candidates whose latest ATS offer is accepted, for People Ops onboarding. Admin only.
+    #
+    # + ctx - Request context
+    # + return - The new joiners, soonest start first
+    resource function get new\-joiners(http:RequestContext ctx)
+        returns ats:NewJoiner[]|http:Forbidden|http:InternalServerError {
+
+        authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
+        if userInfo is error {
+            return <http:InternalServerError>{body: {message: ERROR_USER_INFORMATION_HEADER_NOT_FOUND}};
+        }
+        if !authorization:checkPermissions([authorization:authorizedRoles.ADMIN_ROLE], userInfo.groups) {
+            log:printWarn("User is not authorized to view new joiners", invokerEmail = userInfo.email);
+            return <http:Forbidden>{body: {message: "You are not authorized to view new joiners"}};
+        }
+        ats:NewJoiner[]|error newJoiners = ats:getNewJoiners();
+        if newJoiners is error {
+            string customError = "Error getting new joiners";
+            log:printError(customError, newJoiners);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        return newJoiners;
     }
 
     # Bulk-creates employees from an uploaded CSV file.

@@ -37,6 +37,24 @@ minIdleConnections =
 connectTimeout = 
 sslMode = "PREFERRED"
 
+# The ATS database (hris), read by New Joiners. Use a read-only user with SELECT on
+# hris_offer, hris_candidate_vacancy, hris_candidate and hris_vacancy only.
+[people.ats.atsDbConfig]
+host = ""
+user = ""
+password = ""
+database = ""
+port = 
+maxOpenConnections = 
+# Keep maxConnectionLifeTime below the HRIS server's wait_timeout (300s at the
+# time of writing) and minIdleConnections at 0. The pool must retire a
+# connection before the server closes it, or a query after an idle period
+# fails with "No operations allowed after connection closed" (SQL state 08003).
+maxConnectionLifeTime = 
+minIdleConnections = 
+connectTimeout = 
+sslMode = "PREFERRED"
+
 [people.wso2_coin]
 masterWalletAddress = ""
 reservationWindowStartHour = 
