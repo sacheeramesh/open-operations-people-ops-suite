@@ -1161,9 +1161,11 @@ service http:InterceptableService / on new http:Listener(9090) {
     # The candidates whose latest ATS offer is accepted, for People Ops onboarding. Admin only.
     #
     # + ctx - Request context
-    # + return - The new joiners, soonest start first
-    resource function get new\-joiners(http:RequestContext ctx)
-        returns ats:NewJoiner[]|http:Forbidden|http:InternalServerError {
+    # + startFrom - Earliest start date to include, yyyy-MM-dd; leave out for no lower limit
+    # + startTo - Latest start date to include, yyyy-MM-dd; leave out for no upper limit
+    # + return - The new joiners, soonest start first, or 400 when a date can't be used
+    resource function get new\-joiners(http:RequestContext ctx, string? startFrom = (), string? startTo = ())
+        returns ats:NewJoiner[]|http:BadRequest|http:Forbidden|http:InternalServerError {
 
         authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
         if userInfo is error {
@@ -1173,7 +1175,11 @@ service http:InterceptableService / on new http:Listener(9090) {
             log:printWarn("User is not authorized to view new joiners", invokerEmail = userInfo.email);
             return <http:Forbidden>{body: {message: "You are not authorized to view new joiners"}};
         }
-        ats:NewJoiner[]|error newJoiners = ats:getNewJoiners();
+        string? rangeError = ats:startRangeError(startFrom, startTo);
+        if rangeError is string {
+            return <http:BadRequest>{body: {message: rangeError}};
+        }
+        ats:NewJoiner[]|error newJoiners = ats:getNewJoiners(startFrom, startTo);
         if newJoiners is error {
             string customError = "Error getting new joiners";
             log:printError(customError, newJoiners);

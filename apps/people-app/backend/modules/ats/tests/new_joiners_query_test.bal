@@ -83,3 +83,36 @@ isolated function testNewJoinersSoonestStartFirst() {
     string text = sqlText(getNewJoinersQuery());
     test:assertTrue(text.endsWith("ORDER BY o.offer_start_date"), text);
 }
+
+@test:Config {}
+isolated function testNewJoinersWithoutDatesHaveNoStartCondition() {
+    // With no dates every listed row comes back, including one with no start date.
+    string text = sqlText(getNewJoinersQuery());
+    test:assertFalse(text.includes("o.offer_start_date >="), text);
+    test:assertFalse(text.includes("o.offer_start_date <="), text);
+}
+
+@test:Config {}
+isolated function testNewJoinersFromAStartDate() {
+    sql:ParameterizedQuery query = getNewJoinersQuery("2026-11-14");
+    string text = sqlText(query);
+    test:assertTrue(text.includes("AND o.offer_start_date >= ?"), text);
+    test:assertFalse(text.includes("o.offer_start_date <="), text);
+    test:assertTrue(bound(query).indexOf("2026-11-14") is int, "startFrom is not bound");
+}
+
+@test:Config {}
+isolated function testNewJoinersUpToAStartDate() {
+    sql:ParameterizedQuery query = getNewJoinersQuery((), "2027-01-31");
+    string text = sqlText(query);
+    test:assertTrue(text.includes("AND o.offer_start_date <= ?"), text);
+    test:assertFalse(text.includes("o.offer_start_date >="), text);
+    test:assertTrue(bound(query).indexOf("2027-01-31") is int, "startTo is not bound");
+}
+
+@test:Config {}
+isolated function testNewJoinersBetweenTwoStartDatesStillSortBySoonest() {
+    string text = sqlText(getNewJoinersQuery("2026-11-14", "2027-01-31"));
+    test:assertTrue(text.includes("AND o.offer_start_date >= ? AND o.offer_start_date <= ?"), text);
+    test:assertTrue(text.endsWith("ORDER BY o.offer_start_date"), text);
+}

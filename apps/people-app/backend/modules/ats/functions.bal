@@ -13,12 +13,49 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
+import ballerina/time;
 
-# Fetch the candidates whose latest ATS offer is accepted.
+# Fetch the candidates whose latest ATS offer is accepted, optionally within a range of start
+# dates. Check the dates with `startRangeError` first.
 #
+# + startFrom - Earliest start date to include, yyyy-MM-dd, or () for no lower limit
+# + startTo - Latest start date to include, yyyy-MM-dd, or () for no upper limit
 # + return - The new joiners, soonest start first, or an error
-public isolated function getNewJoiners() returns NewJoiner[]|error {
-    stream<NewJoiner, error?> resultStream = atsDbClient->query(getNewJoinersQuery());
+public isolated function getNewJoiners(string? startFrom = (), string? startTo = ())
+        returns NewJoiner[]|error {
+    stream<NewJoiner, error?> resultStream = atsDbClient->query(getNewJoinersQuery(startFrom, startTo));
     return check from NewJoiner joiner in resultStream
         select joiner;
+}
+
+# Why a pair of start-date bounds can't be used, for a 400 response.
+#
+# + startFrom - Earliest start date asked for, or () when there is none
+# + startTo - Latest start date asked for, or () when there is none
+# + return - The message naming the bad date, or () when both bounds are usable
+public isolated function startRangeError(string? startFrom, string? startTo) returns string? {
+    if startFrom is string && !isCalendarDate(startFrom) {
+        return "startFrom must be a date, yyyy-MM-dd";
+    }
+    if startTo is string && !isCalendarDate(startTo) {
+        return "startTo must be a date, yyyy-MM-dd";
+    }
+    // Both are yyyy-MM-dd by now, so they order as strings.
+    if startFrom is string && startTo is string && startFrom > startTo {
+        return "startFrom must be on or before startTo";
+    }
+    return;
+}
+
+# Whether a string is a real calendar date written as yyyy-MM-dd. The same check as
+# `isValidCalendarDate` in the default module, which this module can't import.
+#
+# + date - The string to check
+# + return - `true` for a real date in that exact form
+isolated function isCalendarDate(string date) returns boolean {
+    time:Civil|error civil = time:civilFromString(date + "T00:00:00Z");
+    if civil is error {
+        return false;
+    }
+    return string `${civil.year}-${civil.month.toString().padStart(2, "0")}-${civil.day.toString().padStart(2, "0")}` == date;
 }

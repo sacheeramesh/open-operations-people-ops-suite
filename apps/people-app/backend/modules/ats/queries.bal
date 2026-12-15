@@ -20,32 +20,47 @@ const string APPLICATION_HIRED = "HIRED";
 # The ATS's status for an offer the candidate accepted.
 const string OFFER_ACCEPTED = "ACCEPTED";
 
-# Candidates whose latest offer is accepted, soonest start first.
+# Candidates whose latest offer is accepted, soonest start first, optionally within a range of
+# start dates.
 #
 # Each hired application counts once, through its latest offer: an older offer is left behind
 # when one is resent, as the ATS's own hired list has it. The ATS's text columns are nullable,
 # so they are read through COALESCE: one NULL in a non-nullable field would end the whole
 # stream. The encrypted compensation columns and the sent offer letter are never selected.
 #
+# Each start date given adds its own condition, so a row with no start date can only appear
+# when neither is given. `offer_start_date` is a DATE column, so it compares directly with a
+# yyyy-MM-dd value.
+#
+# + startFrom - Earliest start date to include, yyyy-MM-dd, or () for no lower limit
+# + startTo - Latest start date to include, yyyy-MM-dd, or () for no upper limit
 # + return - Parameterized query returning the new joiners
-isolated function getNewJoinersQuery() returns sql:ParameterizedQuery => `
-    SELECT
-        o.offer_id AS offerId,
-        COALESCE(CAST(c.candidate_firstname AS CHAR), '') AS firstName,
-        COALESCE(CAST(c.candidate_lastname AS CHAR), '') AS lastName,
-        COALESCE(CAST(c.candidate_personal_email AS CHAR), '') AS personalEmail,
-        COALESCE(v.vacancy_title, '') AS position,
-        COALESCE(o.offer_type, '') AS offerType,
-        o.offer_country AS offerCountry,
-        o.offer_location AS offerLocation,
-        DATE_FORMAT(o.offer_start_date, '%Y-%m-%d') AS startDate,
-        DATE_FORMAT(o.offer_updated_on, '%Y-%m-%d') AS acceptedOn
-    FROM hris_candidate_vacancy cv
-        JOIN hris_candidate c ON c.candidate_id = cv.candidate_id
-        JOIN hris_vacancy v ON v.vacancy_id = cv.vacancy_id
-        JOIN hris_offer o ON o.offer_id = (SELECT MAX(latest.offer_id) FROM hris_offer latest
-            WHERE latest.candidate_vacancy_id = cv.candidate_vacancy_id)
-    WHERE cv.candidate_vacancy_status = ${APPLICATION_HIRED}
-        AND o.offer_status = ${OFFER_ACCEPTED}
-    ORDER BY o.offer_start_date
-`;
+isolated function getNewJoinersQuery(string? startFrom = (), string? startTo = ())
+        returns sql:ParameterizedQuery {
+    sql:ParameterizedQuery query = `
+        SELECT
+            o.offer_id AS offerId,
+            COALESCE(CAST(c.candidate_firstname AS CHAR), '') AS firstName,
+            COALESCE(CAST(c.candidate_lastname AS CHAR), '') AS lastName,
+            COALESCE(CAST(c.candidate_personal_email AS CHAR), '') AS personalEmail,
+            COALESCE(v.vacancy_title, '') AS position,
+            COALESCE(o.offer_type, '') AS offerType,
+            o.offer_country AS offerCountry,
+            o.offer_location AS offerLocation,
+            DATE_FORMAT(o.offer_start_date, '%Y-%m-%d') AS startDate,
+            DATE_FORMAT(o.offer_updated_on, '%Y-%m-%d') AS acceptedOn
+        FROM hris_candidate_vacancy cv
+            JOIN hris_candidate c ON c.candidate_id = cv.candidate_id
+            JOIN hris_vacancy v ON v.vacancy_id = cv.vacancy_id
+            JOIN hris_offer o ON o.offer_id = (SELECT MAX(latest.offer_id) FROM hris_offer latest
+                WHERE latest.candidate_vacancy_id = cv.candidate_vacancy_id)
+        WHERE cv.candidate_vacancy_status = ${APPLICATION_HIRED}
+            AND o.offer_status = ${OFFER_ACCEPTED}`;
+    if startFrom is string {
+        query = sql:queryConcat(query, ` AND o.offer_start_date >= ${startFrom}`);
+    }
+    if startTo is string {
+        query = sql:queryConcat(query, ` AND o.offer_start_date <= ${startTo}`);
+    }
+    return sql:queryConcat(query, ` ORDER BY o.offer_start_date`);
+}
