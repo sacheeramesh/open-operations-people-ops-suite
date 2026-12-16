@@ -86,3 +86,40 @@ INSERT INTO `ats_country_check` (`all_ats_countries_found`) VALUES ((
                                  'IN', 'SP', 'MEX', 'COL', 'KE', 'MA', 'HK', 'NL', 'SAR', 'SA')
 ));
 DROP TEMPORARY TABLE `ats_country_check`;
+
+-- ---------------------------------------------------------------------------
+-- Onboarding email templates
+--
+-- The welcome email a new joiner gets after accepting an offer, one per country
+-- and employment type: the offer's country (hris_offer.offer_country) and its job
+-- requisition's employment type (hris_job_requisition.jr_employment_type) pick the
+-- row. Sending it attaches every file under document_link in the onboarding
+-- documents blob container, whose address and read-only SAS token are People App
+-- configuration, never data.
+-- ---------------------------------------------------------------------------
+
+CREATE TABLE `onboarding_email_templates` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  -- The offer's country, as the ATS records it (hris_offer.offer_country), e.g. 'LK'
+  `country_code` VARCHAR(8) NOT NULL,
+  -- The job requisition's employment type (hris_job_requisition.jr_employment_type):
+  -- 'Internship', 'Permanent' or 'Consultancy'
+  `employment_type` VARCHAR(50) NOT NULL,
+  -- Subject line, e.g. 'Welcome Aboard - <!-- [FIRST_NAME] --> <!-- [LAST_NAME] --> (Intern)'
+  `subject` VARCHAR(255) NOT NULL,
+  -- HTML body, with placeholders such as <!-- [FIRST_NAME] -->
+  `template` MEDIUMTEXT NOT NULL,
+  -- Folder in the blob container, e.g. 'LK/Internship/'. A path, never a URL, so no
+  -- storage address or SAS token is ever kept here.
+  `document_link` VARCHAR(500) NOT NULL,
+  -- Addresses copied on the email, comma-separated, e.g. 'offers@choreolabs.com'
+  `cc` VARCHAR(500) NULL,
+  `created_by` VARCHAR(254) NOT NULL,
+  `created_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_by` VARCHAR(254) NOT NULL,
+  `updated_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_oet_country_employment_type` (`country_code`, `employment_type`),
+  CONSTRAINT `chk_oet_document_link`
+    CHECK (`document_link` LIKE '%/' AND `document_link` NOT LIKE '/%' AND `document_link` NOT LIKE '%://%')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

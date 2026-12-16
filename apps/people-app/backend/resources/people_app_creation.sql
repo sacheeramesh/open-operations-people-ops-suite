@@ -481,6 +481,33 @@ CREATE TABLE `companies_allowed_locations` (
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
+-- Onboarding email templates: the welcome email for each country and employment type
+CREATE TABLE `onboarding_email_templates` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  -- The offer's country, as the ATS records it (hris_offer.offer_country), e.g. 'LK'
+  `country_code` VARCHAR(8) NOT NULL,
+  -- The job requisition's employment type (hris_job_requisition.jr_employment_type):
+  -- 'Internship', 'Permanent' or 'Consultancy'
+  `employment_type` VARCHAR(50) NOT NULL,
+  -- Subject line, e.g. 'Welcome Aboard - <!-- [FIRST_NAME] --> <!-- [LAST_NAME] --> (Intern)'
+  `subject` VARCHAR(255) NOT NULL,
+  -- HTML body, with placeholders such as <!-- [FIRST_NAME] -->
+  `template` MEDIUMTEXT NOT NULL,
+  -- Folder in the blob container, e.g. 'LK/Internship/'. A path, never a URL, so no
+  -- storage address or SAS token is ever kept here.
+  `document_link` VARCHAR(500) NOT NULL,
+  -- Addresses copied on the email, comma-separated, e.g. 'offers@choreolabs.com'
+  `cc` VARCHAR(500) NULL,
+  `created_by` VARCHAR(254) NOT NULL,
+  `created_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_by` VARCHAR(254) NOT NULL,
+  `updated_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_oet_country_employment_type` (`country_code`, `employment_type`),
+  CONSTRAINT `chk_oet_document_link`
+    CHECK (`document_link` LIKE '%/' AND `document_link` NOT LIKE '/%' AND `document_link` NOT LIKE '%://%')
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
 -- Parking floor table
 CREATE TABLE `parking_floor` (
   `id` int NOT NULL AUTO_INCREMENT,
