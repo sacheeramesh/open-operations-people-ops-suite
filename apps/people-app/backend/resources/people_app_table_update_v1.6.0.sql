@@ -65,7 +65,9 @@ SET `country_code` = CASE TRIM(`allowed_location`)
     WHEN 'Sweden'       THEN 'SE'
     WHEN 'Thailand'     THEN 'TH'
 END
-WHERE `is_active` = 1;
+-- `id` > 0 matches every row; it is there so MySQL Workbench's safe update mode,
+-- which refuses an UPDATE whose WHERE uses no key column, lets this run.
+WHERE `id` > 0 AND `is_active` = 1;
 
 -- Every country an ATS offer can be made for must reach an active location. If
 -- one doesn't, this stops with "Column 'all_ats_countries_found' cannot be null";
