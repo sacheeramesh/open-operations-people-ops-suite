@@ -460,6 +460,9 @@ CREATE TABLE `companies_allowed_locations` (
   `id` INT NOT NULL AUTO_INCREMENT,
   `company_id` INT NOT NULL,
   `allowed_location` VARCHAR(255) NOT NULL,
+  -- Code the ATS records an offer's country as (hris_offer.offer_country), e.g. 'LK';
+  -- set on active locations only, and shared by a country's rows under each company
+  `country_code` VARCHAR(8) NULL,
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `probation_period` tinyint unsigned DEFAULT NULL,
   -- IANA timezone the location's employees' dates are read in, e.g. 'Asia/Colombo'
@@ -472,6 +475,7 @@ CREATE TABLE `companies_allowed_locations` (
   UNIQUE KEY `uk_cal_company_location` (`company_id`, `allowed_location`),
   KEY `idx_cal_company_id` (`company_id`),
   KEY `idx_cal_location` (`allowed_location`),
+  KEY `idx_cal_country_code` (`country_code`),
   CONSTRAINT `fk_cal_company`
     FOREIGN KEY (`company_id`) REFERENCES `company` (`id`)
     ON DELETE CASCADE ON UPDATE CASCADE

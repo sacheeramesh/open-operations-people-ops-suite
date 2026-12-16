@@ -72,6 +72,7 @@ Runtime config injected via `window.config`. Required keys: `CLIENT_ID`, `SIGN_I
 - Every resource function in `service.bal` extracts `userInfo` from `ctx` and checks role permissions before executing business logic.
 - Four privilege levels — `EMPLOYEE_PRIVILEGE`, `LEAD_PRIVILEGE`, `SERVICE_DESK_PRIVILEGE`, and `ADMIN_PRIVILEGE` — are returned to the frontend in `/user-info`.
 - Database schema is managed via SQL files in `backend/resources/` (initial creation script + numbered migration files).
+- `companies_allowed_locations.country_code` is the ATS's code for the location's country (`hris_offer.offer_country`, e.g. `LK`), set on active rows only; a country's rows under different companies share it. New joiners are matched to a work location by it, so adding or reactivating a location means setting its code in the same statement.
 
 ### Webapp
 
