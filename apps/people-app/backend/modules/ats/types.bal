@@ -45,6 +45,8 @@ public type AtsDatabaseConfig record {|
 public type NewJoiner record {|
     # ATS offer ID
     int offerId;
+    # ATS application ID (`hris_candidate_vacancy`), which stays the same when an offer is resent
+    int candidateVacancyId;
     # First name, or "" when the ATS has none
     string firstName;
     # Last name, or "" when the ATS has none
@@ -55,6 +57,9 @@ public type NewJoiner record {|
     string position;
     # Offer type: General, Secondment or Consultancy
     string offerType;
+    # Employment type from the vacancy's job requisition: Internship, Permanent or Consultancy,
+    # or "" when the requisition has none
+    string employmentType;
     # Country code the offer was made for, as the ATS stores it (for example "LK")
     string? offerCountry;
     # Location written on the offer, free text

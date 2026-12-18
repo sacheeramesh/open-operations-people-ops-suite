@@ -481,7 +481,7 @@ CREATE TABLE `companies_allowed_locations` (
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
--- Onboarding email templates: the welcome email for each country and employment type
+-- Onboarding email templates: the onboarding email for each country and employment type
 CREATE TABLE `onboarding_email_templates` (
   `id` INT NOT NULL AUTO_INCREMENT,
   -- The offer's country, as the ATS records it (hris_offer.offer_country), e.g. 'LK'

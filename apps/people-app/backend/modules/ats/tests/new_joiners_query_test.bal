@@ -79,6 +79,25 @@ isolated function testNewJoinersReadMissingTextAsEmpty() {
 }
 
 @test:Config {}
+isolated function testNewJoinersReadEmploymentTypeFromTheRequisition() {
+    // The onboarding email is picked by country and employment type. The ATS keeps the type on
+    // the job requisition behind the vacancy, and it always wins over the offer's own type.
+    // Every vacancy has a requisition, so a plain JOIN loses no one.
+    string text = sqlText(getNewJoinersQuery());
+    test:assertTrue(text.includes("JOIN hris_job_requisition jr ON jr.jr_id = v.jr_id"), text);
+    test:assertFalse(text.includes("LEFT JOIN hris_job_requisition"), text);
+    test:assertTrue(text.includes("COALESCE(jr.jr_employment_type, '') AS employmentType"), text);
+}
+
+@test:Config {}
+isolated function testNewJoinersCarryTheirApplication() {
+    // A resent offer gets a new offer ID while the application stays the same, so what the
+    // People App keeps about a joiner hangs off the application.
+    string text = sqlText(getNewJoinersQuery());
+    test:assertTrue(text.includes("cv.candidate_vacancy_id AS candidateVacancyId"), text);
+}
+
+@test:Config {}
 isolated function testNewJoinersSoonestStartFirst() {
     string text = sqlText(getNewJoinersQuery());
     test:assertTrue(text.endsWith("ORDER BY o.offer_start_date"), text);

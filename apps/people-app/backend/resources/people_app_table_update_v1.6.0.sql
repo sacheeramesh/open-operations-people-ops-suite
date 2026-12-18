@@ -90,7 +90,7 @@ DROP TEMPORARY TABLE `ats_country_check`;
 -- ---------------------------------------------------------------------------
 -- Onboarding email templates
 --
--- The welcome email a new joiner gets after accepting an offer, one per country
+-- The onboarding email a new joiner gets after accepting an offer, one per country
 -- and employment type: the offer's country (hris_offer.offer_country) and its job
 -- requisition's employment type (hris_job_requisition.jr_employment_type) pick the
 -- row. Sending it attaches every file under document_link in the onboarding

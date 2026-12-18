@@ -23,6 +23,9 @@ const string OFFER_ACCEPTED = "ACCEPTED";
 # Candidates whose latest offer is accepted, soonest start first, optionally within a range of
 # start dates.
 #
+# The employment type comes from the job requisition behind the vacancy, never from the offer's
+# own type. The ATS asks for a requisition on every vacancy, so a plain JOIN loses no one.
+#
 # Each hired application counts once, through its latest offer: an older offer is left behind
 # when one is resent, as the ATS's own hired list has it. The ATS's text columns are nullable,
 # so they are read through COALESCE: one NULL in a non-nullable field would end the whole
@@ -40,11 +43,13 @@ isolated function getNewJoinersQuery(string? startFrom = (), string? startTo = (
     sql:ParameterizedQuery query = `
         SELECT
             o.offer_id AS offerId,
+            cv.candidate_vacancy_id AS candidateVacancyId,
             COALESCE(CAST(c.candidate_firstname AS CHAR), '') AS firstName,
             COALESCE(CAST(c.candidate_lastname AS CHAR), '') AS lastName,
             COALESCE(CAST(c.candidate_personal_email AS CHAR), '') AS personalEmail,
             COALESCE(v.vacancy_title, '') AS position,
             COALESCE(o.offer_type, '') AS offerType,
+            COALESCE(jr.jr_employment_type, '') AS employmentType,
             o.offer_country AS offerCountry,
             o.offer_location AS offerLocation,
             DATE_FORMAT(o.offer_start_date, '%Y-%m-%d') AS startDate,
@@ -52,6 +57,7 @@ isolated function getNewJoinersQuery(string? startFrom = (), string? startTo = (
         FROM hris_candidate_vacancy cv
             JOIN hris_candidate c ON c.candidate_id = cv.candidate_id
             JOIN hris_vacancy v ON v.vacancy_id = cv.vacancy_id
+            JOIN hris_job_requisition jr ON jr.jr_id = v.jr_id
             JOIN hris_offer o ON o.offer_id = (SELECT MAX(latest.offer_id) FROM hris_offer latest
                 WHERE latest.candidate_vacancy_id = cv.candidate_vacancy_id)
         WHERE cv.candidate_vacancy_status = ${APPLICATION_HIRED}

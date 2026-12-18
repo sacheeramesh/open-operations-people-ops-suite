@@ -3454,3 +3454,24 @@ isolated function getPreviousHouseIdByNicQuery(string nicOrPassport) returns sql
      WHERE p.nic_or_passport = ${nicOrPassport}
      ORDER BY e.start_date DESC, e.id DESC
      LIMIT 1`;
+
+# Fetch the onboarding email for a country and employment type.
+#
+# The pair is unique in the table, so this matches one template or none.
+#
+# + countryCode - Offer country, as the ATS records it (for example "LK")
+# + employmentType - Employment type from the job requisition
+# + return - Parameterized query returning the template
+isolated function getOnboardingEmailTemplateQuery(string countryCode, string employmentType)
+        returns sql:ParameterizedQuery =>
+    `SELECT
+        id,
+        country_code AS countryCode,
+        employment_type AS employmentType,
+        subject,
+        template,
+        document_link AS documentLink,
+        cc
+     FROM onboarding_email_templates
+     WHERE country_code = ${countryCode}
+        AND employment_type = ${employmentType}`;

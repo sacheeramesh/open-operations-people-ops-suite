@@ -1804,3 +1804,21 @@ public type ReportingLineRow record {|
     # Last name of that additional report
     string? throughLastName = ();
 |};
+
+# Onboarding email for one country and employment type.
+public type OnboardingEmailTemplate record {|
+    # Template ID
+    int id;
+    # Offer country, as the ATS records it (for example "LK")
+    string countryCode;
+    # Employment type from the job requisition: Internship, Permanent or Consultancy
+    string employmentType;
+    # Subject line, with placeholders such as <!-- [FIRST_NAME] -->
+    string subject;
+    # HTML body, with placeholders such as <!-- [FIRST_NAME] -->
+    string template;
+    # Folder in the blob container whose files are attached, for example "LK/Internship/"
+    string documentLink;
+    # Addresses copied on the email, comma-separated
+    string? cc;
+|};

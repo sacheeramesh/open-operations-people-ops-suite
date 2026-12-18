@@ -2119,3 +2119,15 @@ public isolated function cancelScheduledChange(int id, string cancelledBy) retur
         updateScheduledChangeStatusQuery(id, SCHEDULED_CHANGE_CANCELLED, (), cancelledBy));
     return result.affectedRowCount > 0;
 }
+
+# Get the onboarding email for a country and employment type.
+#
+# + countryCode - Offer country, as the ATS records it (for example "LK")
+# + employmentType - Employment type from the job requisition
+# + return - The template, () when there is none for the pair, or an error
+public isolated function getOnboardingEmailTemplate(string countryCode, string employmentType)
+        returns OnboardingEmailTemplate|error? {
+    OnboardingEmailTemplate|error template = databaseClient->queryRow(
+            getOnboardingEmailTemplateQuery(countryCode, employmentType));
+    return template is sql:NoRowsError ? () : template;
+}
