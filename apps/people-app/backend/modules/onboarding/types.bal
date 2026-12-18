@@ -14,28 +14,6 @@
 // specific language governing permissions and limitations
 // under the License.
 
-# The new joiner an onboarding email is for.
-public type Joiner record {|
-    # ATS application ID
-    int candidateVacancyId;
-    # First name, as the ATS has it
-    string firstName;
-    # Last name, as the ATS has it
-    string lastName;
-    # Personal email, or "" when the ATS has none
-    string personalEmail;
-|};
-
-# What an onboarding email is built from: one country and employment type's template.
-public type Template record {|
-    # Subject line, with placeholders such as <!-- [FIRST_NAME] -->
-    string subject;
-    # HTML body, with the same placeholders
-    string body;
-    # Addresses to copy, separated by commas or semicolons, or () for none
-    string? cc;
-|};
-
 # A file the onboarding email attaches.
 public type OnboardingAttachment record {|
     # File name, as the joiner sees it

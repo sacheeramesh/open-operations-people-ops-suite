@@ -104,17 +104,8 @@ isolated function buildOnboardingEmail(int candidateVacancyId)
         log:printError(customError, files, candidateVacancyId = candidateVacancyId);
         return <http:InternalServerError>{body: {message: customError}};
     }
-    onboarding:OnboardingEmail|error composed = onboarding:composeEmail(
-            {
-                candidateVacancyId: joiner.candidateVacancyId,
-                firstName: joiner.firstName,
-                lastName: joiner.lastName,
-                personalEmail: joiner.personalEmail
-            },
-            {subject: template.subject, body: template.template, cc: template.cc},
-            files,
-            time:utcToCivil(time:utcNow()).year
-    );
+    onboarding:OnboardingEmail|error composed =
+        onboarding:composeEmail(joiner, template, files, time:utcToCivil(time:utcNow()).year);
     if composed is error {
         // The only failure is a placeholder the template can't have filled, which HR can fix.
         log:printError("Error filling in the onboarding email", composed, candidateVacancyId = candidateVacancyId);

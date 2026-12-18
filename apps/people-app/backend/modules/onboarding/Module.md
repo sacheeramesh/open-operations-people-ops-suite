@@ -12,5 +12,6 @@ in the built email, keeping To and the attachments, which always come from the A
 template's folder. `onboardingEmailFrom` is the sender address. Saving, resetting and sending,
 which need the database, the ATS and the email service, are in the root `onboarding_email.bal`.
 
-It takes plain records rather than the `ats` and `database` types, so it reads no database and
-its tests need no configuration.
+It works on the `ats`, `database` and `storage` types directly and reads nothing itself. Importing
+`ats` and `database` makes its tests connect to the local databases, so `tests/Config.toml` (local,
+gitignored) carries their settings, as the `ats` and `database` tests do.

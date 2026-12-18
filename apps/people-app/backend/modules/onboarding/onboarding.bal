@@ -13,6 +13,8 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
+import people.ats;
+import people.database;
 import people.storage;
 
 import ballerina/lang.regexp;
@@ -40,8 +42,8 @@ final regexp:RegExp EMAIL_ADDRESS = re `[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+`
 # + files - The files in the template's folder, attached as they are
 # + year - The current year, for the body's footer
 # + return - The filled-in email, or an error naming a placeholder that can't be filled
-public isolated function composeEmail(Joiner joiner, Template template, storage:StoredFile[] files, int year)
-        returns OnboardingEmail|error {
+public isolated function composeEmail(ats:NewJoiner joiner, database:OnboardingEmailTemplate template,
+        storage:StoredFile[] files, int year) returns OnboardingEmail|error {
     map<string> & readonly values = {
         "FIRST_NAME": joiner.firstName.trim(),
         "LAST_NAME": joiner.lastName.trim(),
@@ -52,7 +54,7 @@ public isolated function composeEmail(Joiner joiner, Template template, storage:
         to: joiner.personalEmail.trim(),
         cc: addresses(template.cc),
         subject: check fill(template.subject, values, false),
-        body: check fill(template.body, values, true),
+        body: check fill(template.template, values, true),
         attachments: from storage:StoredFile file in files
             select {name: file.name, size: file.size}
     };

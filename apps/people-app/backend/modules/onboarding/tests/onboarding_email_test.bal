@@ -13,6 +13,8 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
+import people.ats;
+import people.database;
 import people.storage;
 
 import ballerina/test;
@@ -20,15 +22,31 @@ import ballerina/test;
 const SUBJECT = "Welcome Aboard - <!-- [FIRST_NAME] --> <!-- [LAST_NAME] -->";
 const BODY = "<p>Dear <!-- [FIRST_NAME] -->,</p><!-- a note for whoever edits this --><p>© <!--[YEAR]--> Choreo Labs</p>";
 
-isolated function joiner(string firstName = "Nimal", string lastName = "Perera") returns Joiner => {
+isolated function joiner(string firstName = "Nimal", string lastName = "Perera") returns ats:NewJoiner => {
+    offerId: 12,
     candidateVacancyId: 42,
     firstName,
     lastName,
-    personalEmail: " nimal@example.com "
+    personalEmail: " nimal@example.com ",
+    position: "Software Engineer",
+    offerType: "General",
+    employmentType: "Permanent",
+    offerCountry: "LK",
+    offerLocation: "Colombo",
+    startDate: "2027-01-05",
+    acceptedOn: "2026-12-10"
 };
 
 isolated function template(string subject = SUBJECT, string body = BODY, string? cc = "offers@example.com")
-        returns Template => {subject, body, cc};
+        returns database:OnboardingEmailTemplate => {
+    id: 1,
+    countryCode: "LK",
+    employmentType: "Permanent",
+    subject,
+    template: body,
+    documentLink: "LK/Permanent/",
+    cc
+};
 
 final storage:StoredFile[] & readonly FILES = [
     {path: "LK/Permanent/HR profiles template.docx", name: "HR profiles template.docx", size: 979, contentType: "application/octet-stream"},
