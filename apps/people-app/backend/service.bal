@@ -17,6 +17,7 @@
 import people.ats;
 import people.authorization;
 import people.database;
+import people.email;
 import people.onboarding;
 import people.promotion;
 import people.qr;
@@ -24,7 +25,6 @@ import people.wso2_coin;
 
 // Temporarily disabled together with the Asgardeo/SCIM provisioning blocks in the onboarding
 // handlers below (see the NOTE there). Re-enable these imports when provisioning is restored.
-// import people.email;
 // import people.scim;
 
 import ballerina/http;
@@ -1199,9 +1199,13 @@ service http:InterceptableService / on new http:Listener(9090) {
     resource function get new\-joiners/[int candidateVacancyId]/onboarding\-email(http:RequestContext ctx)
         returns onboarding:OnboardingEmailView|http:NotFound|http:Forbidden|http:InternalServerError {
 
-        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "view");
-        if admin !is string {
-            return admin;
+        authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
+        if userInfo is error {
+            return <http:InternalServerError>{body: {message: ERROR_USER_INFORMATION_HEADER_NOT_FOUND}};
+        }
+        if !authorization:checkPermissions([authorization:authorizedRoles.ADMIN_ROLE], userInfo.groups) {
+            log:printWarn("User is not authorized to view onboarding emails", invokerEmail = userInfo.email);
+            return <http:Forbidden>{body: {message: "You are not authorized to view onboarding emails"}};
         }
         return onboardingEmailView(candidateVacancyId);
     }
@@ -1219,11 +1223,31 @@ service http:InterceptableService / on new http:Listener(9090) {
         returns onboarding:OnboardingEmailView|http:BadRequest|http:NotFound|http:Conflict|http:Forbidden
             |http:InternalServerError {
 
-        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "edit");
-        if admin !is string {
-            return admin;
+        authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
+        if userInfo is error {
+            return <http:InternalServerError>{body: {message: ERROR_USER_INFORMATION_HEADER_NOT_FOUND}};
         }
-        return saveOnboardingEmailDraft(candidateVacancyId, draft, admin);
+        if !authorization:checkPermissions([authorization:authorizedRoles.ADMIN_ROLE], userInfo.groups) {
+            log:printWarn("User is not authorized to edit onboarding emails", invokerEmail = userInfo.email);
+            return <http:Forbidden>{body: {message: "You are not authorized to edit onboarding emails"}};
+        }
+        onboarding:OnboardingEmailDraft|error checked = onboarding:checkDraft(draft);
+        if checked is error {
+            return <http:BadRequest>{body: {message: checked.message()}};
+        }
+        // Only a joiner whose email can be built gets a draft, so no row is kept for any other ID.
+        BuiltOnboardingEmail|http:NotFound|http:InternalServerError built = buildOnboardingEmail(candidateVacancyId);
+        if built !is BuiltOnboardingEmail {
+            return built;
+        }
+        error? saved = database:saveOnboardingEmailDraft(candidateVacancyId, checked.toJson(), userInfo.email);
+        if saved is error {
+            string customError = "Error saving the onboarding email draft";
+            log:printError(customError, saved, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        return changedOnboardingEmailView(candidateVacancyId, built.email,
+                "This onboarding email has already been sent, so it can't be changed");
     }
 
     # Resets a new joiner's onboarding email to their template, throwing away HR's draft.
@@ -1235,15 +1259,32 @@ service http:InterceptableService / on new http:Listener(9090) {
     resource function delete new\-joiners/[int candidateVacancyId]/onboarding\-email(http:RequestContext ctx)
         returns onboarding:OnboardingEmailView|http:NotFound|http:Conflict|http:Forbidden|http:InternalServerError {
 
-        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "edit");
-        if admin !is string {
-            return admin;
+        authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
+        if userInfo is error {
+            return <http:InternalServerError>{body: {message: ERROR_USER_INFORMATION_HEADER_NOT_FOUND}};
         }
-        return resetOnboardingEmailDraft(candidateVacancyId, admin);
+        if !authorization:checkPermissions([authorization:authorizedRoles.ADMIN_ROLE], userInfo.groups) {
+            log:printWarn("User is not authorized to edit onboarding emails", invokerEmail = userInfo.email);
+            return <http:Forbidden>{body: {message: "You are not authorized to edit onboarding emails"}};
+        }
+        BuiltOnboardingEmail|http:NotFound|http:InternalServerError built = buildOnboardingEmail(candidateVacancyId);
+        if built !is BuiltOnboardingEmail {
+            return built;
+        }
+        error? reset = database:resetOnboardingEmailDraft(candidateVacancyId, userInfo.email);
+        if reset is error {
+            string customError = "Error resetting the onboarding email";
+            log:printError(customError, reset, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        return changedOnboardingEmailView(candidateVacancyId, built.email,
+                "This onboarding email has already been sent, so it can't be reset");
     }
 
     # Sends a new joiner's onboarding email, from HR's draft or the template, with the files in the
-    # template's folder attached. It can be sent once; after that it can't be changed.
+    # template's folder attached. It can be sent once; after that it can't be changed. The joiner's row
+    # stays locked from the check that nothing was sent until the send is recorded, so a second Send
+    # meanwhile is refused.
     #
     # + ctx - Request context
     # + candidateVacancyId - ATS application ID of the new joiner
@@ -1253,11 +1294,79 @@ service http:InterceptableService / on new http:Listener(9090) {
         returns OnboardingEmailSent|http:BadRequest|http:NotFound|http:Conflict|http:Forbidden
             |http:InternalServerError {
 
-        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "send");
-        if admin !is string {
-            return admin;
+        authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
+        if userInfo is error {
+            return <http:InternalServerError>{body: {message: ERROR_USER_INFORMATION_HEADER_NOT_FOUND}};
         }
-        return sendOnboardingEmail(candidateVacancyId, admin);
+        if !authorization:checkPermissions([authorization:authorizedRoles.ADMIN_ROLE], userInfo.groups) {
+            log:printWarn("User is not authorized to send onboarding emails", invokerEmail = userInfo.email);
+            return <http:Forbidden>{body: {message: "You are not authorized to send onboarding emails"}};
+        }
+        string 'from = onboarding:onboardingEmailFrom.trim();
+        if 'from == "" {
+            log:printError("onboardingEmailFrom isn't set, so onboarding emails can't be sent");
+            return <http:InternalServerError>{body: {message: "The People App has no sender address for onboarding emails"}};
+        }
+        BuiltOnboardingEmail|http:NotFound|http:InternalServerError built = buildOnboardingEmail(candidateVacancyId);
+        if built !is BuiltOnboardingEmail {
+            return built;
+        }
+        if built.email.to == "" {
+            return <http:BadRequest>{
+                body: {message: "The ATS has no personal email for this new joiner, so the onboarding email can't be sent"}
+            };
+        }
+        error? added = database:addRecruitIfMissing(candidateVacancyId, userInfo.email);
+        if added is error {
+            string customError = "Error sending the onboarding email";
+            log:printError(customError, added, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+
+        // Any failure inside rolls the transaction back, which releases the row, and on fail answers.
+        transaction {
+            database:RecruitOnboardingEmail saved = check database:lockRecruitOnboardingEmail(candidateVacancyId);
+            if saved.status == database:ONBOARDING_EMAIL_SENT {
+                fail error AlreadySentError("This onboarding email has already been sent");
+            }
+            onboarding:OnboardingEmailView|error outgoing = unsentView(built.email, saved);
+            if outgoing is error {
+                fail error SendStepError("Error reading the onboarding email draft", outgoing);
+            }
+            email:EmailAttachment[]|error attachments = readAttachments(built.files);
+            if attachments is error {
+                fail error SendStepError("Error reading the onboarding email's attachments", attachments);
+            }
+            error? delivered = deliver(outgoing, 'from, attachments);
+            if delivered is error {
+                fail error SendStepError("Couldn't send the onboarding email. Try again.", delivered);
+            }
+            onboarding:OnboardingEmail sent = {
+                candidateVacancyId,
+                to: outgoing.to,
+                cc: outgoing.cc,
+                subject: outgoing.subject,
+                body: outgoing.body,
+                attachments: outgoing.attachments
+            };
+            error? recorded = database:markOnboardingEmailSent(candidateVacancyId, sent.toJson(), userInfo.email);
+            if recorded is error {
+                fail error NotRecordedError("Recording the send failed", recorded);
+            }
+            error? committed = commit;
+            if committed is error {
+                fail error NotRecordedError("Committing the send failed", committed);
+            }
+        } on fail error failure {
+            return refusedSend(candidateVacancyId, failure);
+        }
+        log:printInfo("Onboarding email sent", candidateVacancyId = candidateVacancyId);
+
+        onboarding:OnboardingEmailView|http:NotFound|http:InternalServerError view = onboardingEmailView(candidateVacancyId);
+        if view is onboarding:OnboardingEmailView {
+            return <OnboardingEmailSent>{body: view};
+        }
+        return view;
     }
 
     # Bulk-creates employees from an uploaded CSV file.

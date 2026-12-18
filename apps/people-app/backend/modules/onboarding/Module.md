@@ -10,7 +10,8 @@ files. A placeholder it can't fill is an error, so a typo never reaches the join
 `checkDraft` checks HR's draft (subject, body and cc) and tidies it for saving; `withDraft` puts it
 in the built email, keeping To and the attachments, which always come from the ATS and the
 template's folder. `onboardingEmailFrom` is the sender address. Saving, resetting and sending,
-which need the database, the ATS and the email service, are in the root `onboarding_email.bal`.
+which need the database, the ATS and the email service, are in their resources in the root
+`service.bal`, with the steps they share in the root `utils.bal`.
 
 It works on the `ats`, `database` and `storage` types directly and reads nothing itself. Importing
 `ats` and `database` makes its tests connect to the local databases, so `tests/Config.toml` (local,

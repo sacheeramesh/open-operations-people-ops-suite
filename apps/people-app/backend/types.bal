@@ -15,9 +15,12 @@
 // under the License.
 
 import people.database;
+import people.onboarding;
 import people.promotion;
+import people.storage;
 
 import ballerina/constraint;
+import ballerina/http;
 
 # One field-level change as returned to the client.
 #
@@ -290,4 +293,28 @@ type BulkEmployeeCsvRow record {|
 public type AppConfig record {|
     # Whether maintenance mode is enabled
     boolean isMaintenanceMode = false;
+|};
+
+# A new joiner's onboarding email filled in from their template, with the files it attaches.
+type BuiltOnboardingEmail record {|
+    # The email, filled in from the template
+    onboarding:OnboardingEmail email;
+    # The files in the template's folder
+    storage:StoredFile[] files;
+|};
+
+# Sending found the onboarding email already sent.
+type AlreadySentError distinct error;
+
+# A step of sending failed before the email went out. Its message is what HR is told.
+type SendStepError distinct error;
+
+# The onboarding email went out, but recording it as sent failed.
+type NotRecordedError distinct error;
+
+# The response to a send: the email as sent, with 200 rather than POST's usual 201.
+type OnboardingEmailSent record {|
+    *http:Ok;
+    # The email as sent
+    onboarding:OnboardingEmailView body;
 |};

@@ -13,8 +13,12 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License. 
+import people.ats;
 import people.database;
+import people.email;
+import people.onboarding;
 import people.promotion;
+import people.storage;
 
 import ballerina/data.csv;
 import ballerina/http;
@@ -1251,4 +1255,220 @@ isolated function normalizedEmailSet(json emails) returns string[] {
     }
     string[] unique = seen.keys();
     return unique.sort();
+}
+
+# Build a new joiner's onboarding email from their country and employment type's template.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + return - The email and its files; 404 with the reason when the application isn't a new joiner
+# or no template matches; or 500
+isolated function buildOnboardingEmail(int candidateVacancyId)
+        returns BuiltOnboardingEmail|http:NotFound|http:InternalServerError {
+    ats:NewJoiner|error? joiner = ats:getNewJoiner(candidateVacancyId);
+    if joiner is error {
+        string customError = "Error getting the new joiner";
+        log:printError(customError, joiner, candidateVacancyId = candidateVacancyId);
+        return <http:InternalServerError>{body: {message: customError}};
+    }
+    if joiner is () {
+        return <http:NotFound>{body: {message: "This application isn't a new joiner"}};
+    }
+
+    string? countryCode = joiner.offerCountry;
+    database:OnboardingEmailTemplate|error? template = ();
+    if countryCode is string && countryCode.trim() != "" && joiner.employmentType.trim() != "" {
+        template = database:getOnboardingEmailTemplate(countryCode, joiner.employmentType);
+    }
+    if template is error {
+        string customError = "Error getting the onboarding email template";
+        log:printError(customError, template, candidateVacancyId = candidateVacancyId);
+        return <http:InternalServerError>{body: {message: customError}};
+    }
+    if template is () {
+        return <http:NotFound>{body: {message: onboarding:missingTemplateMessage(countryCode, joiner.employmentType)}};
+    }
+
+    storage:StoredFile[]|error files = storage:listFiles(template.documentLink);
+    if files is error {
+        string customError = "Error reading the onboarding email's attachments";
+        log:printError(customError, files, candidateVacancyId = candidateVacancyId);
+        return <http:InternalServerError>{body: {message: customError}};
+    }
+    onboarding:OnboardingEmail|error composed =
+        onboarding:composeEmail(joiner, template, files, time:utcToCivil(time:utcNow()).year);
+    if composed is error {
+        // The only failure is a placeholder the template can't have filled, which HR can fix.
+        log:printError("Error filling in the onboarding email", composed, candidateVacancyId = candidateVacancyId);
+        return <http:InternalServerError>{body: {message: composed.message()}};
+    }
+    return {email: composed, files};
+}
+
+# A new joiner's onboarding email as the People Ops screen shows it: what was sent once it is sent,
+# otherwise HR's draft, otherwise the template.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + return - The email; 404 with the reason when it can't be built; or 500
+isolated function onboardingEmailView(int candidateVacancyId)
+        returns onboarding:OnboardingEmailView|http:NotFound|http:InternalServerError {
+    database:RecruitOnboardingEmail|error? saved = database:getRecruitOnboardingEmail(candidateVacancyId);
+    if saved is error {
+        string customError = "Error getting the saved onboarding email";
+        log:printError(customError, saved, candidateVacancyId = candidateVacancyId);
+        return <http:InternalServerError>{body: {message: customError}};
+    }
+    if saved is database:RecruitOnboardingEmail && saved.status == database:ONBOARDING_EMAIL_SENT {
+        // What was sent stands as it went out, whatever the template or the ATS say now.
+        onboarding:OnboardingEmailView|error sent = sentView(saved);
+        if sent is error {
+            string customError = "Error reading the sent onboarding email";
+            log:printError(customError, sent, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        return sent;
+    }
+    BuiltOnboardingEmail|http:NotFound|http:InternalServerError built = buildOnboardingEmail(candidateVacancyId);
+    if built !is BuiltOnboardingEmail {
+        return built;
+    }
+    return unsentViewOrError(candidateVacancyId, built.email, saved);
+}
+
+# A new joiner's unsent onboarding email after HR changed it, read back from the database.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + built - The email built from the template
+# + whenSent - The refusal when the email turns out to be sent already
+# + return - The email, 409 when it was sent meanwhile, or 500
+isolated function changedOnboardingEmailView(int candidateVacancyId, onboarding:OnboardingEmail built, string whenSent)
+        returns onboarding:OnboardingEmailView|http:Conflict|http:InternalServerError {
+    database:RecruitOnboardingEmail|error? saved = database:getRecruitOnboardingEmail(candidateVacancyId);
+    if saved is error {
+        string customError = "Error getting the saved onboarding email";
+        log:printError(customError, saved, candidateVacancyId = candidateVacancyId);
+        return <http:InternalServerError>{body: {message: customError}};
+    }
+    if saved is database:RecruitOnboardingEmail && saved.status == database:ONBOARDING_EMAIL_SENT {
+        return <http:Conflict>{body: {message: whenSent}};
+    }
+    return unsentViewOrError(candidateVacancyId, built, saved);
+}
+
+# The view of an email that was sent: the email as it went out, with who sent it and when.
+#
+# + saved - What the database keeps for the joiner, with status SENT
+# + return - The view, or an error when the saved email can't be read
+isolated function sentView(database:RecruitOnboardingEmail saved) returns onboarding:OnboardingEmailView|error {
+    onboarding:OnboardingEmail sent = check saved.onboardingEmail.cloneWithType();
+    return {
+        ...sent,
+        status: onboarding:SENT,
+        sentBy: saved.sentBy,
+        sentOn: saved.sentOn,
+        debugRecipients: email:debugRecipients()
+    };
+}
+
+# The view of an unsent email: HR's draft in the email built from the template, or that email.
+#
+# + built - The email built from the template
+# + saved - What the database keeps for the joiner, or () when they have no row
+# + return - The view, or an error when the saved draft can't be read
+isolated function unsentView(onboarding:OnboardingEmail built, database:RecruitOnboardingEmail? saved)
+        returns onboarding:OnboardingEmailView|error {
+    if saved is database:RecruitOnboardingEmail && saved.status == database:ONBOARDING_EMAIL_DRAFT {
+        onboarding:OnboardingEmailDraft draft = check saved.onboardingEmail.cloneWithType();
+        return {
+            ...onboarding:withDraft(built, draft),
+            status: onboarding:DRAFT,
+            sentBy: (),
+            sentOn: (),
+            debugRecipients: email:debugRecipients()
+        };
+    }
+    return {...built, status: onboarding:TEMPLATE, sentBy: (), sentOn: (), debugRecipients: email:debugRecipients()};
+}
+
+# `unsentView`, with a failure logged and turned into a 500.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + built - The email built from the template
+# + saved - What the database keeps for the joiner, or () when they have no row
+# + return - The view, or 500
+isolated function unsentViewOrError(int candidateVacancyId, onboarding:OnboardingEmail built,
+        database:RecruitOnboardingEmail? saved) returns onboarding:OnboardingEmailView|http:InternalServerError {
+    onboarding:OnboardingEmailView|error view = unsentView(built, saved);
+    if view is error {
+        string customError = "Error reading the onboarding email draft";
+        log:printError(customError, view, candidateVacancyId = candidateVacancyId);
+        return <http:InternalServerError>{body: {message: customError}};
+    }
+    return view;
+}
+
+# Read every file an onboarding email attaches.
+#
+# + files - The files in the template's folder
+# + return - The attachments, or an error when a file can't be read
+isolated function readAttachments(storage:StoredFile[] files) returns email:EmailAttachment[]|error {
+    email:EmailAttachment[] attachments = [];
+    foreach storage:StoredFile file in files {
+        attachments.push({contentName: file.name, contentType: file.contentType, attachment: check storage:readFile(file.path)});
+    }
+    return attachments;
+}
+
+# Hand an onboarding email to the email service.
+#
+# + message - The email to send
+# + 'from - The sender address
+# + attachments - Its files
+# + return - An error when it couldn't be sent
+isolated function deliver(onboarding:OnboardingEmailView message, string 'from, email:EmailAttachment[] attachments)
+        returns error? {
+    return email:sendEmail({
+        to: [message.to],
+        cc: message.cc,
+        'from,
+        subject: message.subject,
+        template: check email:encodeTemplate(message.body),
+        attachments
+    });
+}
+
+# The response to a send that failed.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + failure - Why it failed
+# + return - 409 when it is sent or being sent, otherwise 500 saying what went wrong
+isolated function refusedSend(int candidateVacancyId, error failure) returns http:Conflict|http:InternalServerError {
+    if failure is database:OnboardingEmailBusyError {
+        return <http:Conflict>{body: {message: "This onboarding email is already being sent"}};
+    }
+    if failure is AlreadySentError {
+        return <http:Conflict>{body: {message: failure.message()}};
+    }
+    if failure is NotRecordedError {
+        return sentButNotRecorded(candidateVacancyId, failure);
+    }
+    string message = failure is SendStepError ? failure.message() : "Error sending the onboarding email";
+    log:printError(message, failure, candidateVacancyId = candidateVacancyId);
+    return <http:InternalServerError>{body: {message}};
+}
+
+# The response when the email went out but recording it failed. Sending it again would send it twice,
+# so HR is told not to.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + err - Why it couldn't be recorded
+# + return - 500 saying so
+isolated function sentButNotRecorded(int candidateVacancyId, error err) returns http:InternalServerError {
+    log:printError("The onboarding email was sent but couldn't be recorded as sent", err,
+            candidateVacancyId = candidateVacancyId);
+    return <http:InternalServerError>{
+        body: {
+            message: "The onboarding email was sent, but the People App couldn't record it. "
+                + "Don't send it again; ask the People App team to record it."
+        }
+    };
 }
