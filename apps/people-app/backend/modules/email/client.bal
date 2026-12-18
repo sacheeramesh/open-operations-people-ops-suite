@@ -19,22 +19,40 @@ import ballerina/http;
 public configurable EmailServiceConfig emailServiceConfig = ?;
 public configurable string appName = ?;
 
-final http:Client emailClient = check new (emailServiceConfig.emailServiceEndpoint, {
-    auth: {
-        ...emailServiceConfig.oauthConfig
-    },
-    timeout: 15.0,
-    httpVersion: http:HTTP_1_1,
-    http1Settings: {
-        keepAlive: http:KEEPALIVE_NEVER
-    },
-    retryConfig: {
-        count: 3,
-        interval: 3.0,
-        statusCodes: [
-            http:STATUS_BAD_GATEWAY,
-            http:STATUS_SERVICE_UNAVAILABLE,
-            http:STATUS_GATEWAY_TIMEOUT
-        ]
+# The email service client, made on first use by `getEmailClient`.
+isolated http:Client? cachedEmailClient = ();
+
+# The email service client. It is made on the first send rather than when the module starts: making
+# it fetches an OAuth2 token, and if the token endpoint can't be reached then, the People App
+# should still start, with only the email failing.
+#
+# + return - The client, or an error when it can't be made
+isolated function getEmailClient() returns http:Client|error {
+    lock {
+        http:Client? existing = cachedEmailClient;
+        if existing is http:Client {
+            return existing;
+        }
+        http:Client created = check new (emailServiceConfig.emailServiceEndpoint, {
+            auth: {
+                ...emailServiceConfig.oauthConfig
+            },
+            timeout: 15.0,
+            httpVersion: http:HTTP_1_1,
+            http1Settings: {
+                keepAlive: http:KEEPALIVE_NEVER
+            },
+            retryConfig: {
+                count: 3,
+                interval: 3.0,
+                statusCodes: [
+                    http:STATUS_BAD_GATEWAY,
+                    http:STATUS_SERVICE_UNAVAILABLE,
+                    http:STATUS_GATEWAY_TIMEOUT
+                ]
+            }
+        });
+        cachedEmailClient = created;
+        return created;
     }
-});
+}

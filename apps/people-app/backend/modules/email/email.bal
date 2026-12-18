@@ -16,6 +16,7 @@
 
 import ballerina/http;
 import ballerina/log;
+import ballerina/mime;
 import ballerina/time;
 
 # Send an email alert via the email service.
@@ -23,7 +24,14 @@ import ballerina/time;
 # + payload - Payload for the email service
 # + return - Response from the email service
 public isolated function sendEmail(EmailPayload payload) returns error? {
-    http:Response|http:ClientError response = emailClient->/send\-email.post(payload);
+    http:Client|error emailClient = getEmailClient();
+    if emailClient is error {
+        string customError = "Couldn't connect to the email service";
+        log:printError(customError, emailClient);
+        return error(customError);
+    }
+    EmailPayload sent = routed(payload, emailServiceConfig.debugRecipients);
+    http:Response|http:ClientError response = emailClient->/send\-email.post(sent);
     if response is http:ClientError {
         string customError = string `Client Error occurred while sending the email !`;
         log:printError(customError, response);
@@ -34,7 +42,9 @@ public isolated function sendEmail(EmailPayload payload) returns error? {
         log:printError(string `${customError} - HTTP ${response.statusCode}`);
         return error(customError);
     }
-    log:printInfo(string `Email sent successfully to ${payload.to.toString()}`);
+    // Addresses stay out of the log: onboarding emails go to candidates' personal addresses.
+    log:printInfo("Email sent successfully", recipients = sent.to.length() + sent.cc.length(),
+            debugMode = sent.to != payload.to);
 }
 
 # Send a notification email when Asgardeo group assignment fails during employee onboarding.
@@ -82,4 +92,40 @@ public isolated function notifyGroupAssignmentFailure(string employeeId, string 
                 emailResult, employeeId = employeeId, workEmail = workEmail);
         return emailResult;
     }
+}
+
+# Encode an HTML body for the email service, which reads it base64-encoded.
+#
+# + html - The email's HTML
+# + return - The body as `EmailPayload.template` takes it
+public isolated function encodeTemplate(string html) returns string|error =>
+    mime:base64Encode(html).ensureType();
+
+# The email as it is actually sent. In debug mode (`debugRecipients` holds an address) it goes only
+# to the debug recipients, with no cc, and its subject starts with who it was meant for, for
+# example "[DEBUG → jane@example.com, cc offers@example.com] Welcome Aboard".
+#
+# + payload - The email as built
+# + debugRecipients - Addresses to send every email to instead; blank entries are ignored
+# + return - The email to send
+isolated function routed(EmailPayload payload, string[] debugRecipients) returns EmailPayload {
+    string[] debugTo = from string address in debugRecipients
+        let string trimmed = address.trim()
+        where trimmed != ""
+        select trimmed;
+    if debugTo.length() == 0 {
+        return payload;
+    }
+    string meantFor = string:'join(", ", ...payload.to);
+    if payload.cc.length() > 0 {
+        meantFor += string `, cc ${string:'join(", ", ...payload.cc)}`;
+    }
+    return {
+        to: debugTo,
+        cc: [],
+        'from: payload.'from,
+        subject: string `[DEBUG → ${meantFor}] ${payload.subject}`,
+        template: payload.template,
+        attachments: payload.attachments
+    };
 }

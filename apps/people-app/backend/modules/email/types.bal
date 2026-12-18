@@ -36,16 +36,34 @@ public type EmailServiceConfig record {|
     string[] to;
     # Sender email
     string 'from;
+    # Debug mode: when it holds an address, every email the People App sends goes only to these
+    # addresses, with no cc, and its subject names who it was meant for. For staging; leave it
+    # empty in production. Blank entries are ignored.
+    string[] debugRecipients = [];
+|};
+
+# A file attached to an email, as the email service reads it.
+public type EmailAttachment record {|
+    # File name, as the recipient sees it
+    string contentName;
+    # MIME type, for example "application/pdf"
+    string contentType;
+    # The file's bytes
+    byte[] attachment;
 |};
 
 # Payload of the email alerting service.
 public type EmailPayload record {|
     # Recipient email(s) as string array
     string[] to;
+    # Addresses copied on the email
+    string[] cc = [];
     # Sender email
     string 'from;
     # Email subject
     string subject;
-    # Email template
+    # HTML body, base64-encoded (see `encodeTemplate`)
     string template;
+    # Files attached to the email
+    EmailAttachment[] attachments = [];
 |};

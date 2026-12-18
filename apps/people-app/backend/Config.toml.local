@@ -108,6 +108,10 @@ appName = ""
 emailServiceEndpoint = ""
 to = [""]
 from = ""
+# Debug mode, for staging: when this holds an address, every email the People App sends goes only
+# to these addresses, with no cc, and its subject starts with "[DEBUG → <real to>, cc <real cc>]".
+# Leave it empty in production.
+debugRecipients = []
 
 [people.email.emailServiceConfig.oauthConfig]
 tokenUrl = ""
