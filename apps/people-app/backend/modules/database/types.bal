@@ -1822,3 +1822,30 @@ public type OnboardingEmailTemplate record {|
     # Addresses copied on the email, comma-separated
     string? cc;
 |};
+
+# The onboarding email kept for one new joiner in `recruit`.
+public type RecruitOnboardingEmail record {|
+    # What is saved: a draft's subject, body and cc, or the email as sent; () when nothing is
+    json onboardingEmail;
+    # `ONBOARDING_EMAIL_DRAFT` or `ONBOARDING_EMAIL_SENT`, or () when nothing is saved
+    string? status;
+    # Who sent it, once sent
+    string? sentBy;
+    # When it was sent, "yyyy-MM-dd HH:mm:ss", once sent
+    string? sentOn;
+|};
+
+# A `recruit` row's onboarding email as the database returns it, with the email as JSON text.
+type RecruitOnboardingEmailRow record {|
+    # The saved email as JSON text, or () when nothing is saved
+    string? onboardingEmail;
+    # `ONBOARDING_EMAIL_DRAFT` or `ONBOARDING_EMAIL_SENT`, or () when nothing is saved
+    string? status;
+    # Who sent it, once sent
+    string? sentBy;
+    # When it was sent, once sent
+    string? sentOn;
+|};
+
+# Another send holds the new joiner's row: their onboarding email is being sent right now.
+public type OnboardingEmailBusyError distinct error;

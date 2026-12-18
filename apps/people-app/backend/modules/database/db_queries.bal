@@ -3475,3 +3475,86 @@ isolated function getOnboardingEmailTemplateQuery(string countryCode, string emp
      FROM onboarding_email_templates
      WHERE country_code = ${countryCode}
         AND employment_type = ${employmentType}`;
+
+# The onboarding email kept for one new joiner.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# The email is read as JSON text: the MySQL connector fails on a NULL JSON column read into json.
+#
+# + return - Parameterized query returning what is saved, its status and when it was sent
+isolated function getRecruitOnboardingEmailQuery(int candidateVacancyId) returns sql:ParameterizedQuery =>
+    `SELECT
+        CAST(onboarding_email AS CHAR) AS onboardingEmail,
+        onboarding_email_status AS status,
+        onboarding_email_sent_by AS sentBy,
+        DATE_FORMAT(onboarding_email_sent_on, '%Y-%m-%d %H:%i:%s') AS sentOn
+     FROM recruit
+     WHERE candidate_vacancy_id = ${candidateVacancyId}`;
+
+# The onboarding email kept for one new joiner, locking their row for a send. NOWAIT makes a
+# second send fail at once while the first holds the row, instead of waiting and sending again.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + return - Parameterized query returning what is saved, with the row locked
+isolated function lockRecruitOnboardingEmailQuery(int candidateVacancyId) returns sql:ParameterizedQuery =>
+    sql:queryConcat(getRecruitOnboardingEmailQuery(candidateVacancyId), ` FOR UPDATE NOWAIT`);
+
+# Add a new joiner's row. An existing row is left exactly as it is.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + createdBy - Who it is added for
+# + return - Parameterized query adding the row
+isolated function addRecruitQuery(int candidateVacancyId, string createdBy) returns sql:ParameterizedQuery =>
+    `INSERT INTO recruit (candidate_vacancy_id, created_by, updated_by)
+     VALUES (${candidateVacancyId}, ${createdBy}, ${createdBy})
+     ON DUPLICATE KEY UPDATE id = id`;
+
+# Save HR's draft of a new joiner's onboarding email. A row whose email was already sent keeps it:
+# each assignment reads the status before this save, so the status is set last.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + draft - The draft's subject, body and cc
+# + updatedBy - Who saved it
+# + return - Parameterized query saving the draft
+isolated function saveOnboardingEmailDraftQuery(int candidateVacancyId, json draft, string updatedBy)
+        returns sql:ParameterizedQuery {
+    string draftJson = draft.toJsonString();
+    return `INSERT INTO recruit
+                (candidate_vacancy_id, onboarding_email, onboarding_email_status, created_by, updated_by)
+            VALUES (${candidateVacancyId}, CAST(${draftJson} AS JSON), 'DRAFT', ${updatedBy}, ${updatedBy})
+            ON DUPLICATE KEY UPDATE
+                onboarding_email = IF(onboarding_email_status <=> 'SENT', onboarding_email, CAST(${draftJson} AS JSON)),
+                updated_by = IF(onboarding_email_status <=> 'SENT', updated_by, ${updatedBy}),
+                onboarding_email_status = IF(onboarding_email_status <=> 'SENT', 'SENT', 'DRAFT')`;
+}
+
+# Throw away a new joiner's draft, so their onboarding email is built from the template again.
+# A sent email is never cleared.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + updatedBy - Who reset it
+# + return - Parameterized query clearing the draft
+isolated function resetOnboardingEmailDraftQuery(int candidateVacancyId, string updatedBy)
+        returns sql:ParameterizedQuery =>
+    `UPDATE recruit
+     SET onboarding_email = NULL, onboarding_email_status = NULL, updated_by = ${updatedBy}
+     WHERE candidate_vacancy_id = ${candidateVacancyId} AND onboarding_email_status = 'DRAFT'`;
+
+# Record a new joiner's onboarding email as sent, with the email as it went out. Changes nothing
+# when it is already recorded as sent.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + sentEmail - The email as sent
+# + sentBy - Who sent it
+# + return - Parameterized query recording the send
+isolated function markOnboardingEmailSentQuery(int candidateVacancyId, json sentEmail, string sentBy)
+        returns sql:ParameterizedQuery {
+    string sentJson = sentEmail.toJsonString();
+    return `UPDATE recruit
+            SET onboarding_email = CAST(${sentJson} AS JSON),
+                onboarding_email_status = 'SENT',
+                onboarding_email_sent_by = ${sentBy},
+                onboarding_email_sent_on = CURRENT_TIMESTAMP(6),
+                updated_by = ${sentBy}
+            WHERE candidate_vacancy_id = ${candidateVacancyId} AND NOT (onboarding_email_status <=> 'SENT')`;
+}

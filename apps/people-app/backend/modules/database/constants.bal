@@ -43,6 +43,12 @@ public const BULK_INSERT_FAILED = 1002;
 # MySQL error code for a duplicate entry on a unique index/key.
 const MYSQL_DUPLICATE_ENTRY_ERROR_CODE = 1062;
 
+# MySQL error code when SELECT ... FOR UPDATE NOWAIT finds the row locked
+const MYSQL_LOCK_NOWAIT_ERROR_CODE = 3572;
+
+# MySQL error code when a lock wait times out
+const MYSQL_LOCK_WAIT_TIMEOUT_ERROR_CODE = 1205;
+
 # MySQL error code for a failed foreign key constraint on insert/update.
 const MYSQL_FK_CONSTRAINT_ERROR_CODE = 1452;
 
@@ -80,3 +86,9 @@ public const EX_EMPLOYEE_EMAIL = "ex-employee@wso2.com";
 # Where HR works. Used as the local timezone for an employee whose work location has no
 # usable timezone on record, so whether they have started is still decided.
 public const DEFAULT_TIME_ZONE = "Asia/Colombo";
+
+# Status of an onboarding email HR has saved but not sent
+public const ONBOARDING_EMAIL_DRAFT = "DRAFT";
+
+# Status of an onboarding email that has been sent; it can't be changed after that
+public const ONBOARDING_EMAIL_SENT = "SENT";

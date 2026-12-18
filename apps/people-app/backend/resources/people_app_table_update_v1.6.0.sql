@@ -123,3 +123,50 @@ CREATE TABLE `onboarding_email_templates` (
   CONSTRAINT `chk_oet_document_link`
     CHECK (`document_link` LIKE '%/' AND `document_link` NOT LIKE '/%' AND `document_link` NOT LIKE '%://%')
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
+
+-- ---------------------------------------------------------------------------
+-- Recruit: what the People App keeps about each new joiner
+--
+-- One row per ATS application, holding each onboarding item in its own columns; the
+-- onboarding email is the first. It replaces the old recruit table, which no code
+-- has ever read or written: that table is dropped only when it is empty.
+-- ---------------------------------------------------------------------------
+
+-- If the old recruit table has rows, this stops with "Column 'old_recruit_is_empty'
+-- cannot be null" before anything is dropped. Look at those rows before going on.
+CREATE TEMPORARY TABLE `old_recruit_check` (`old_recruit_is_empty` TINYINT NOT NULL);
+INSERT INTO `old_recruit_check` (`old_recruit_is_empty`) VALUES ((
+    SELECT IF(COUNT(*) = 0, 1, NULL) FROM `recruit`
+));
+DROP TEMPORARY TABLE `old_recruit_check`;
+
+DROP TABLE `recruit`;
+
+CREATE TABLE `recruit` (
+  `id` INT NOT NULL AUTO_INCREMENT,
+  -- The ATS application (hris_candidate_vacancy.candidate_vacancy_id), which keeps its ID when an
+  -- offer is resent
+  `candidate_vacancy_id` INT NOT NULL,
+  -- The onboarding email: HR's draft {subject, body, cc}, or once sent, the email as it went out
+  -- {candidateVacancyId, to, cc, subject, body, attachments: [{name, size}]}. NULL when nothing is saved.
+  `onboarding_email` JSON NULL,
+  -- 'DRAFT' or 'SENT'; NULL when nothing is saved. A sent email is never changed.
+  `onboarding_email_status` VARCHAR(10) NULL,
+  `onboarding_email_sent_by` VARCHAR(254) NULL,
+  `onboarding_email_sent_on` TIMESTAMP(6) NULL,
+  `created_by` VARCHAR(254) NOT NULL,
+  `created_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_by` VARCHAR(254) NOT NULL,
+  `updated_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_recruit_candidate_vacancy` (`candidate_vacancy_id`),
+  CONSTRAINT `chk_recruit_onboarding_email_status`
+    CHECK (`onboarding_email_status` IN ('DRAFT', 'SENT')),
+  -- A status always has its email, and an email always has its status
+  CONSTRAINT `chk_recruit_onboarding_email_saved`
+    CHECK ((`onboarding_email_status` IS NULL) = (`onboarding_email` IS NULL)),
+  -- Who sent it and when are set together, exactly when it is sent
+  CONSTRAINT `chk_recruit_onboarding_email_sent`
+    CHECK ((`onboarding_email_status` <=> 'SENT') = (`onboarding_email_sent_by` IS NOT NULL)
+       AND (`onboarding_email_status` <=> 'SENT') = (`onboarding_email_sent_on` IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;

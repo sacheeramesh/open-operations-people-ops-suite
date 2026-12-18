@@ -59,3 +59,37 @@ public type OnboardingEmail record {|
     # The files attached, from the template's folder in onboarding storage
     OnboardingAttachment[] attachments;
 |};
+
+# What HR can change in a new joiner's onboarding email before sending it.
+public type OnboardingEmailDraft record {|
+    # Subject line, plain text on one line
+    string subject;
+    # HTML body
+    string body;
+    # Addresses copied on the email
+    string[] cc;
+|};
+
+
+# Where the onboarding email shown for a new joiner comes from.
+public enum OnboardingEmailStatus {
+    # Built from the template; nothing is saved
+    TEMPLATE,
+    # HR's saved draft
+    DRAFT,
+    # Sent; it can't be changed
+    SENT
+}
+
+# A new joiner's onboarding email as the People Ops screen shows it.
+public type OnboardingEmailView record {|
+    *OnboardingEmail;
+    # Whether it is built from the template, HR's draft, or what was sent
+    OnboardingEmailStatus status;
+    # Who sent it, once sent
+    string? sentBy;
+    # When it was sent, "yyyy-MM-dd HH:mm:ss", once sent
+    string? sentOn;
+    # Debug mode: the addresses every People App email goes to instead; empty when it is off
+    string[] debugRecipients;
+|};

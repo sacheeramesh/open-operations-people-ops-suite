@@ -7,5 +7,10 @@ keeping the subject on one line, splits the template's cc into addresses and lis
 files. A placeholder it can't fill is an error, so a typo never reaches the joiner.
 `missingTemplateMessage` says why a joiner has no onboarding email.
 
+`checkDraft` checks HR's draft (subject, body and cc) and tidies it for saving; `withDraft` puts it
+in the built email, keeping To and the attachments, which always come from the ATS and the
+template's folder. `onboardingEmailFrom` is the sender address. Saving, resetting and sending,
+which need the database, the ATS and the email service, are in the root `onboarding_email.bal`.
+
 It takes plain records rather than the `ats` and `database` types, so it reads no database and
 its tests need no configuration.

@@ -109,10 +109,7 @@ public isolated function encodeTemplate(string html) returns string|error =>
 # + debugRecipients - Addresses to send every email to instead; blank entries are ignored
 # + return - The email to send
 isolated function routed(EmailPayload payload, string[] debugRecipients) returns EmailPayload {
-    string[] debugTo = from string address in debugRecipients
-        let string trimmed = address.trim()
-        where trimmed != ""
-        select trimmed;
+    string[] debugTo = activeDebugRecipients(debugRecipients);
     if debugTo.length() == 0 {
         return payload;
     }
@@ -129,3 +126,20 @@ isolated function routed(EmailPayload payload, string[] debugRecipients) returns
         attachments: payload.attachments
     };
 }
+
+# Debug mode's recipients, when it is on: every People App email goes only to these addresses.
+#
+# + return - The addresses, or an empty array when debug mode is off
+public isolated function debugRecipients() returns string[] =>
+    activeDebugRecipients(emailServiceConfig.debugRecipients);
+
+# The debug recipients that count: each configured address trimmed, with blank entries dropped,
+# so a placeholder such as [""] leaves debug mode off.
+#
+# + configured - `debugRecipients` as configured
+# + return - The addresses, or an empty array when debug mode is off
+isolated function activeDebugRecipients(string[] configured) returns string[] =>
+    from string address in configured
+        let string trimmed = address.trim()
+        where trimmed != ""
+        select trimmed;

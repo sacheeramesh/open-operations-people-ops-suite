@@ -17,10 +17,17 @@ import people.storage;
 
 import ballerina/lang.regexp;
 
+# The address onboarding emails are sent from. Left empty, the People App still starts and only
+# sending an onboarding email fails.
+public configurable string onboardingEmailFrom = "";
+
 # A placeholder in a template: an HTML comment holding a name in brackets, such as
 # `<!-- [FIRST_NAME] -->`. Being a comment, an unfilled one stays hidden in the body, but not in
 # the subject, so every one must be filled.
 final regexp:RegExp PLACEHOLDER = re `<!--\s*\[([A-Z_]+)\]\s*-->`;
+
+# One email address: no spaces or separators, and a dot in its domain.
+final regexp:RegExp EMAIL_ADDRESS = re `[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+`;
 
 # Build a new joiner's onboarding email from their country and employment type's template.
 #
@@ -125,3 +132,47 @@ isolated function addresses(string? cc) returns string[] {
         where address != ""
         select address;
 }
+
+# Check HR's draft of an onboarding email and tidy it for saving: the subject trimmed, and each
+# cc address trimmed, with blank entries dropped.
+#
+# + draft - The draft as HR sent it
+# + return - The tidied draft, or an error saying what to fix
+public isolated function checkDraft(OnboardingEmailDraft draft) returns OnboardingEmailDraft|error {
+    string subject = draft.subject.trim();
+    if subject == "" {
+        return error("The subject can't be empty.");
+    }
+    // A line break in a subject could add mail headers, such as a Bcc.
+    if re `[\r\n]`.find(subject) is regexp:Span {
+        return error("Keep the subject on one line.");
+    }
+    if draft.body.trim() == "" {
+        return error("The email can't be empty.");
+    }
+    string[] cc = from string entry in draft.cc
+        let string address = entry.trim()
+        where address != ""
+        select address;
+    foreach string address in cc {
+        if !EMAIL_ADDRESS.isFullMatch(address) {
+            return error(string `"${address}" isn't an email address.`);
+        }
+    }
+    return {subject, body: draft.body, cc};
+}
+
+# An onboarding email with HR's draft in it. To and the attachments stay as built, from the ATS
+# and the template's folder.
+#
+# + email - The email built from the template
+# + draft - HR's checked draft
+# + return - The email with the draft's subject, body and cc
+public isolated function withDraft(OnboardingEmail email, OnboardingEmailDraft draft) returns OnboardingEmail => {
+    candidateVacancyId: email.candidateVacancyId,
+    to: email.to,
+    cc: draft.cc,
+    subject: draft.subject,
+    body: draft.body,
+    attachments: email.attachments
+};

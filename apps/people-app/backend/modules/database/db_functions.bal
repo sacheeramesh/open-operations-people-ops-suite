@@ -2131,3 +2131,99 @@ public isolated function getOnboardingEmailTemplate(string countryCode, string e
             getOnboardingEmailTemplateQuery(countryCode, employmentType));
     return template is sql:NoRowsError ? () : template;
 }
+
+# Read the onboarding email kept for one new joiner.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + return - What is saved, () when the joiner has no row, or an error
+public isolated function getRecruitOnboardingEmail(int candidateVacancyId) returns RecruitOnboardingEmail|error? {
+    RecruitOnboardingEmailRow|error row = databaseClient->queryRow(getRecruitOnboardingEmailQuery(candidateVacancyId));
+    if row is sql:NoRowsError {
+        return;
+    }
+    return toRecruitOnboardingEmail(check row);
+}
+
+# Save HR's draft of a new joiner's onboarding email. An email already sent is kept as it is.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + draft - The draft's subject, body and cc
+# + updatedBy - Who saved it
+# + return - An error when it can't be saved
+public isolated function saveOnboardingEmailDraft(int candidateVacancyId, json draft, string updatedBy)
+        returns error? {
+    _ = check databaseClient->execute(saveOnboardingEmailDraftQuery(candidateVacancyId, draft, updatedBy));
+}
+
+# Throw away a new joiner's draft. An email already sent is kept as it is.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + updatedBy - Who reset it
+# + return - An error when it can't be reset
+public isolated function resetOnboardingEmailDraft(int candidateVacancyId, string updatedBy) returns error? {
+    _ = check databaseClient->execute(resetOnboardingEmailDraftQuery(candidateVacancyId, updatedBy));
+}
+
+# Give a new joiner a row when they have none, so sending their onboarding email has a row to lock.
+# The check comes first so an existing row, which a send may hold, is never written to.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + createdBy - Who it is added for
+# + return - An error when it can't be added
+public isolated function addRecruitIfMissing(int candidateVacancyId, string createdBy) returns error? {
+    RecruitOnboardingEmail? existing = check getRecruitOnboardingEmail(candidateVacancyId);
+    if existing is () {
+        _ = check databaseClient->execute(addRecruitQuery(candidateVacancyId, createdBy));
+    }
+}
+
+# Lock a new joiner's row for sending their onboarding email, until the transaction ends.
+#
+# + candidateVacancyId - ATS application ID of the new joiner, who must have a row
+# + return - What is saved, `OnboardingEmailBusyError` when another send holds the row, or an error
+public transactional isolated function lockRecruitOnboardingEmail(int candidateVacancyId)
+        returns RecruitOnboardingEmail|error {
+    RecruitOnboardingEmailRow|error row = databaseClient->queryRow(lockRecruitOnboardingEmailQuery(candidateVacancyId));
+    if row is error && isRowBusy(row) {
+        return error OnboardingEmailBusyError("This onboarding email is already being sent", row);
+    }
+    return toRecruitOnboardingEmail(check row);
+}
+
+# Record a new joiner's onboarding email as sent, inside the transaction that locked their row.
+#
+# + candidateVacancyId - ATS application ID of the new joiner
+# + sentEmail - The email as sent
+# + sentBy - Who sent it
+# + return - An error when it can't be recorded, including when it already was
+public transactional isolated function markOnboardingEmailSent(int candidateVacancyId, json sentEmail, string sentBy)
+        returns error? {
+    sql:ExecutionResult result = check databaseClient->execute(
+            markOnboardingEmailSentQuery(candidateVacancyId, sentEmail, sentBy));
+    if result.affectedRowCount != 1 {
+        return error(string `The onboarding email for application ${candidateVacancyId} is already recorded as sent`);
+    }
+}
+
+# Whether a database error means another transaction holds the row: NOWAIT found it locked, or a
+# lock wait timed out.
+#
+# + err - The error
+# + return - true when the row is busy
+isolated function isRowBusy(error err) returns boolean =>
+    err is sql:DatabaseError && (err.detail().errorCode == MYSQL_LOCK_NOWAIT_ERROR_CODE
+        || err.detail().errorCode == MYSQL_LOCK_WAIT_TIMEOUT_ERROR_CODE);
+
+# A `recruit` row's onboarding email with its JSON text parsed.
+#
+# + row - The row as the database returns it
+# + return - The saved email, or an error when its JSON can't be parsed
+isolated function toRecruitOnboardingEmail(RecruitOnboardingEmailRow row) returns RecruitOnboardingEmail|error {
+    string? text = row.onboardingEmail;
+    return {
+        onboardingEmail: text is string ? check text.fromJsonString() : (),
+        status: row.status,
+        sentBy: row.sentBy,
+        sentOn: row.sentOn
+    };
+}

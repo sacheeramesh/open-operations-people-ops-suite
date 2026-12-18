@@ -78,3 +78,10 @@ isolated function testAnEmailTravelsInTheShapeTheEmailServiceReads() {
 isolated function testABodyIsEncodedForTheEmailService() returns error? {
     test:assertEquals(check encodeTemplate("<p>Hi</p>"), "PHA+SGk8L3A+");
 }
+
+@test:Config {}
+isolated function testDebugModeIsOnOnlyForNonBlankRecipients() {
+    // The People Ops screen shows a banner naming these addresses when debug mode is on.
+    test:assertEquals(activeDebugRecipients([" qa@example.com ", "", "  "]), ["qa@example.com"]);
+    test:assertEquals(activeDebugRecipients([""]), []);
+}

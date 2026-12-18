@@ -20,7 +20,6 @@ import people.database;
 import people.onboarding;
 import people.promotion;
 import people.qr;
-import people.storage;
 import people.wso2_coin;
 
 // Temporarily disabled together with the Asgardeo/SCIM provisioning blocks in the onboarding
@@ -1190,73 +1189,75 @@ service http:InterceptableService / on new http:Listener(9090) {
         return newJoiners;
     }
 
-    # A new joiner's onboarding email as it would be sent: their country and employment type's
-    # template, filled in for them, with the files it attaches. Nothing is saved or sent. Admin only.
+    # A new joiner's onboarding email: what was sent once it is sent, otherwise HR's draft, otherwise
+    # the email built from their country and employment type's template. Nothing is saved or sent.
     #
     # + ctx - Request context
     # + candidateVacancyId - ATS application ID of the new joiner
     # + return - The onboarding email, or 404 when the application isn't a new joiner or no
     # template matches, with the reason
     resource function get new\-joiners/[int candidateVacancyId]/onboarding\-email(http:RequestContext ctx)
-        returns onboarding:OnboardingEmail|http:NotFound|http:Forbidden|http:InternalServerError {
+        returns onboarding:OnboardingEmailView|http:NotFound|http:Forbidden|http:InternalServerError {
 
-        authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
-        if userInfo is error {
-            return <http:InternalServerError>{body: {message: ERROR_USER_INFORMATION_HEADER_NOT_FOUND}};
+        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "view");
+        if admin !is string {
+            return admin;
         }
-        if !authorization:checkPermissions([authorization:authorizedRoles.ADMIN_ROLE], userInfo.groups) {
-            log:printWarn("User is not authorized to view onboarding emails", invokerEmail = userInfo.email);
-            return <http:Forbidden>{body: {message: "You are not authorized to view onboarding emails"}};
-        }
-        ats:NewJoiner|error? joiner = ats:getNewJoiner(candidateVacancyId);
-        if joiner is error {
-            string customError = "Error getting the new joiner";
-            log:printError(customError, joiner, candidateVacancyId = candidateVacancyId);
-            return <http:InternalServerError>{body: {message: customError}};
-        }
-        if joiner is () {
-            return <http:NotFound>{body: {message: "This application isn't a new joiner"}};
-        }
+        return onboardingEmailView(candidateVacancyId);
+    }
 
-        string? countryCode = joiner.offerCountry;
-        database:OnboardingEmailTemplate|error? template = ();
-        if countryCode is string && countryCode.trim() != "" && joiner.employmentType.trim() != "" {
-            template = database:getOnboardingEmailTemplate(countryCode, joiner.employmentType);
-        }
-        if template is error {
-            string customError = "Error getting the onboarding email template";
-            log:printError(customError, template, candidateVacancyId = candidateVacancyId);
-            return <http:InternalServerError>{body: {message: customError}};
-        }
-        if template is () {
-            return <http:NotFound>{
-                body: {message: onboarding:missingTemplateMessage(countryCode, joiner.employmentType)}
-            };
-        }
+    # Saves HR's draft of a new joiner's onboarding email: its subject, body and cc. To and the
+    # attachments always come from the ATS and the template's folder.
+    #
+    # + ctx - Request context
+    # + candidateVacancyId - ATS application ID of the new joiner
+    # + draft - The subject, body and cc
+    # + return - The onboarding email with the draft, 400 saying what to fix, 404 when it can't be
+    # built, or 409 when it is already sent
+    resource function put new\-joiners/[int candidateVacancyId]/onboarding\-email(http:RequestContext ctx,
+            onboarding:OnboardingEmailDraft draft)
+        returns onboarding:OnboardingEmailView|http:BadRequest|http:NotFound|http:Conflict|http:Forbidden
+            |http:InternalServerError {
 
-        storage:StoredFile[]|error files = storage:listFiles(template.documentLink);
-        if files is error {
-            string customError = "Error reading the onboarding email's attachments";
-            log:printError(customError, files, candidateVacancyId = candidateVacancyId);
-            return <http:InternalServerError>{body: {message: customError}};
+        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "edit");
+        if admin !is string {
+            return admin;
         }
-        onboarding:OnboardingEmail|error email = onboarding:composeEmail(
-                {
-                    candidateVacancyId: joiner.candidateVacancyId,
-                    firstName: joiner.firstName,
-                    lastName: joiner.lastName,
-                    personalEmail: joiner.personalEmail
-                },
-                {subject: template.subject, body: template.template, cc: template.cc},
-                files,
-                time:utcToCivil(time:utcNow()).year
-        );
-        if email is error {
-            // The only failure is a placeholder the template can't have filled, which HR can fix.
-            log:printError("Error filling in the onboarding email", email, candidateVacancyId = candidateVacancyId);
-            return <http:InternalServerError>{body: {message: email.message()}};
+        return saveOnboardingEmailDraft(candidateVacancyId, draft, admin);
+    }
+
+    # Resets a new joiner's onboarding email to their template, throwing away HR's draft.
+    #
+    # + ctx - Request context
+    # + candidateVacancyId - ATS application ID of the new joiner
+    # + return - The onboarding email from the template, 404 when it can't be built, or 409 when it
+    # is already sent
+    resource function delete new\-joiners/[int candidateVacancyId]/onboarding\-email(http:RequestContext ctx)
+        returns onboarding:OnboardingEmailView|http:NotFound|http:Conflict|http:Forbidden|http:InternalServerError {
+
+        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "edit");
+        if admin !is string {
+            return admin;
         }
-        return email;
+        return resetOnboardingEmailDraft(candidateVacancyId, admin);
+    }
+
+    # Sends a new joiner's onboarding email, from HR's draft or the template, with the files in the
+    # template's folder attached. It can be sent once; after that it can't be changed.
+    #
+    # + ctx - Request context
+    # + candidateVacancyId - ATS application ID of the new joiner
+    # + return - The onboarding email as sent, 400 when the joiner has no personal email, 404 when it
+    # can't be built, or 409 when it is sent or being sent
+    resource function post new\-joiners/[int candidateVacancyId]/onboarding\-email/send(http:RequestContext ctx)
+        returns OnboardingEmailSent|http:BadRequest|http:NotFound|http:Conflict|http:Forbidden
+            |http:InternalServerError {
+
+        string|http:Forbidden|http:InternalServerError admin = onboardingAdmin(ctx, "send");
+        if admin !is string {
+            return admin;
+        }
+        return sendOnboardingEmail(candidateVacancyId, admin);
     }
 
     # Bulk-creates employees from an uploaded CSV file.

@@ -246,54 +246,35 @@ CREATE TABLE `personal_info` (
   `updated_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)
 );
 
--- Recruit table
+-- Recruit table: what the People App keeps about each new joiner, one row per ATS application
 CREATE TABLE `recruit` (
-  `id` INT PRIMARY KEY AUTO_INCREMENT,
-  `first_name` VARCHAR(255) NOT NULL,
-  `last_name` VARCHAR(255) NOT NULL,
-  `work_email` VARCHAR(254) NULL,
-  `date_of_join` DATE NOT NULL,
-  `probation_end_date` DATE NULL,
-  `agreement_end_date` DATE NULL,
-  `employment_location` VARCHAR(255) NULL,
-  `work_location` VARCHAR(100) NULL,
-  `reports_to` VARCHAR(254) NULL,
-  `manager_email` VARCHAR(254) NULL,
-  `compensation` JSON NULL,
-  `additional_comments` BLOB NULL,
-  `status` VARCHAR(255) NOT NULL,
+  `id` INT NOT NULL AUTO_INCREMENT,
+  -- The ATS application (hris_candidate_vacancy.candidate_vacancy_id), which keeps its ID when an
+  -- offer is resent
+  `candidate_vacancy_id` INT NOT NULL,
+  -- The onboarding email: HR's draft {subject, body, cc}, or once sent, the email as it went out
+  -- {candidateVacancyId, to, cc, subject, body, attachments: [{name, size}]}. NULL when nothing is saved.
+  `onboarding_email` JSON NULL,
+  -- 'DRAFT' or 'SENT'; NULL when nothing is saved. A sent email is never changed.
+  `onboarding_email_status` VARCHAR(10) NULL,
+  `onboarding_email_sent_by` VARCHAR(254) NULL,
+  `onboarding_email_sent_on` TIMESTAMP(6) NULL,
   `created_by` VARCHAR(254) NOT NULL,
   `created_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
   `updated_by` VARCHAR(254) NOT NULL,
   `updated_on` TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
-  `business_unit` INT NOT NULL,
-  `unit` INT NULL,
-  `team` INT NOT NULL,
-  `sub_team` INT NOT NULL,
-  `company` INT NOT NULL,
-  `office` INT NOT NULL,
-  `employment_type` INT NOT NULL,
-  `designation_id` INT NOT NULL,
-  `personal_info_id` INT NULL,
-  CONSTRAINT `fk_recruit_personal_info`
-    FOREIGN KEY (`personal_info_id`) REFERENCES `personal_info` (`id`),
-  CONSTRAINT `fk_recruit_bu`
-    FOREIGN KEY (`business_unit`) REFERENCES `business_unit` (`id`),
-  CONSTRAINT `fk_recruit_team`
-    FOREIGN KEY (`team`) REFERENCES `team` (`id`),
-  CONSTRAINT `fk_recruit_subteam`
-    FOREIGN KEY (`sub_team`) REFERENCES `sub_team` (`id`),
-  CONSTRAINT `fk_recruit_unit`
-    FOREIGN KEY (`unit`) REFERENCES `unit` (`id`),
-  CONSTRAINT `fk_recruit_company`
-    FOREIGN KEY (`company`) REFERENCES `company` (`id`),
-  CONSTRAINT `fk_recruit_office`
-    FOREIGN KEY (`office`) REFERENCES `office` (`id`),
-  CONSTRAINT `fk_recruit_designation`
-    FOREIGN KEY (`designation_id`) REFERENCES `designation` (`id`),
-  CONSTRAINT `fk_recruit_employment_type`
-    FOREIGN KEY (`employment_type`) REFERENCES `employment_type` (`id`)
-);
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_recruit_candidate_vacancy` (`candidate_vacancy_id`),
+  CONSTRAINT `chk_recruit_onboarding_email_status`
+    CHECK (`onboarding_email_status` IN ('DRAFT', 'SENT')),
+  -- A status always has its email, and an email always has its status
+  CONSTRAINT `chk_recruit_onboarding_email_saved`
+    CHECK ((`onboarding_email_status` IS NULL) = (`onboarding_email` IS NULL)),
+  -- Who sent it and when are set together, exactly when it is sent
+  CONSTRAINT `chk_recruit_onboarding_email_sent`
+    CHECK ((`onboarding_email_status` <=> 'SENT') = (`onboarding_email_sent_by` IS NOT NULL)
+       AND (`onboarding_email_status` <=> 'SENT') = (`onboarding_email_sent_on` IS NOT NULL))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 
 -- House table
 CREATE TABLE `house` (
