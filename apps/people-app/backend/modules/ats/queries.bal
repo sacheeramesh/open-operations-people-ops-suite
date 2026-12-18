@@ -40,7 +40,29 @@ const string OFFER_ACCEPTED = "ACCEPTED";
 # + return - Parameterized query returning the new joiners
 isolated function getNewJoinersQuery(string? startFrom = (), string? startTo = ())
         returns sql:ParameterizedQuery {
-    sql:ParameterizedQuery query = `
+    sql:ParameterizedQuery query = acceptedOffersQuery();
+    if startFrom is string {
+        query = sql:queryConcat(query, ` AND o.offer_start_date >= ${startFrom}`);
+    }
+    if startTo is string {
+        query = sql:queryConcat(query, ` AND o.offer_start_date <= ${startTo}`);
+    }
+    return sql:queryConcat(query, ` ORDER BY o.offer_start_date`);
+}
+
+# One new joiner, found by their ATS application, read with the same columns and rules as the
+# list so an onboarding email is only ever built for someone New Joiners shows.
+#
+# + candidateVacancyId - ATS application ID
+# + return - Parameterized query returning the new joiner, or no row
+isolated function getNewJoinerQuery(int candidateVacancyId) returns sql:ParameterizedQuery =>
+    sql:queryConcat(acceptedOffersQuery(), ` AND cv.candidate_vacancy_id = ${candidateVacancyId}`);
+
+# Every candidate whose latest offer is accepted, before any range or order. Shared by the list
+# and the single lookup; see `getNewJoinersQuery` for the rules it applies.
+#
+# + return - Parameterized query ending in its WHERE conditions, ready for more
+isolated function acceptedOffersQuery() returns sql:ParameterizedQuery => `
         SELECT
             o.offer_id AS offerId,
             cv.candidate_vacancy_id AS candidateVacancyId,
@@ -62,11 +84,3 @@ isolated function getNewJoinersQuery(string? startFrom = (), string? startTo = (
                 WHERE latest.candidate_vacancy_id = cv.candidate_vacancy_id)
         WHERE cv.candidate_vacancy_status = ${APPLICATION_HIRED}
             AND o.offer_status = ${OFFER_ACCEPTED}`;
-    if startFrom is string {
-        query = sql:queryConcat(query, ` AND o.offer_start_date >= ${startFrom}`);
-    }
-    if startTo is string {
-        query = sql:queryConcat(query, ` AND o.offer_start_date <= ${startTo}`);
-    }
-    return sql:queryConcat(query, ` ORDER BY o.offer_start_date`);
-}

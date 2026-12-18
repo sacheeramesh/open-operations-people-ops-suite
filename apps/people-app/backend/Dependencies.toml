@@ -497,6 +497,7 @@ modules = [
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.authorization"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.database"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.email"},
+	{org = "wso2_open_operations", packageName = "people", moduleName = "people.onboarding"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.promotion"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.qr"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.scim"},

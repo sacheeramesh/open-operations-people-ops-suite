@@ -17,8 +17,10 @@
 import people.ats;
 import people.authorization;
 import people.database;
+import people.onboarding;
 import people.promotion;
 import people.qr;
+import people.storage;
 import people.wso2_coin;
 
 // Temporarily disabled together with the Asgardeo/SCIM provisioning blocks in the onboarding
@@ -1186,6 +1188,75 @@ service http:InterceptableService / on new http:Listener(9090) {
             return <http:InternalServerError>{body: {message: customError}};
         }
         return newJoiners;
+    }
+
+    # A new joiner's onboarding email as it would be sent: their country and employment type's
+    # template, filled in for them, with the files it attaches. Nothing is saved or sent. Admin only.
+    #
+    # + ctx - Request context
+    # + candidateVacancyId - ATS application ID of the new joiner
+    # + return - The onboarding email, or 404 when the application isn't a new joiner or no
+    # template matches, with the reason
+    resource function get new\-joiners/[int candidateVacancyId]/onboarding\-email(http:RequestContext ctx)
+        returns onboarding:OnboardingEmail|http:NotFound|http:Forbidden|http:InternalServerError {
+
+        authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
+        if userInfo is error {
+            return <http:InternalServerError>{body: {message: ERROR_USER_INFORMATION_HEADER_NOT_FOUND}};
+        }
+        if !authorization:checkPermissions([authorization:authorizedRoles.ADMIN_ROLE], userInfo.groups) {
+            log:printWarn("User is not authorized to view onboarding emails", invokerEmail = userInfo.email);
+            return <http:Forbidden>{body: {message: "You are not authorized to view onboarding emails"}};
+        }
+        ats:NewJoiner|error? joiner = ats:getNewJoiner(candidateVacancyId);
+        if joiner is error {
+            string customError = "Error getting the new joiner";
+            log:printError(customError, joiner, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        if joiner is () {
+            return <http:NotFound>{body: {message: "This application isn't a new joiner"}};
+        }
+
+        string? countryCode = joiner.offerCountry;
+        database:OnboardingEmailTemplate|error? template = ();
+        if countryCode is string && countryCode.trim() != "" && joiner.employmentType.trim() != "" {
+            template = database:getOnboardingEmailTemplate(countryCode, joiner.employmentType);
+        }
+        if template is error {
+            string customError = "Error getting the onboarding email template";
+            log:printError(customError, template, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        if template is () {
+            return <http:NotFound>{
+                body: {message: onboarding:missingTemplateMessage(countryCode, joiner.employmentType)}
+            };
+        }
+
+        storage:StoredFile[]|error files = storage:listFiles(template.documentLink);
+        if files is error {
+            string customError = "Error reading the onboarding email's attachments";
+            log:printError(customError, files, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        onboarding:OnboardingEmail|error email = onboarding:composeEmail(
+                {
+                    candidateVacancyId: joiner.candidateVacancyId,
+                    firstName: joiner.firstName,
+                    lastName: joiner.lastName,
+                    personalEmail: joiner.personalEmail
+                },
+                {subject: template.subject, body: template.template, cc: template.cc},
+                files,
+                time:utcToCivil(time:utcNow()).year
+        );
+        if email is error {
+            // The only failure is a placeholder the template can't have filled, which HR can fix.
+            log:printError("Error filling in the onboarding email", email, candidateVacancyId = candidateVacancyId);
+            return <http:InternalServerError>{body: {message: email.message()}};
+        }
+        return email;
     }
 
     # Bulk-creates employees from an uploaded CSV file.

@@ -13,6 +13,7 @@
 // KIND, either express or implied.  See the License for the
 // specific language governing permissions and limitations
 // under the License.
+import ballerina/sql;
 import ballerina/time;
 
 # Fetch the candidates whose latest ATS offer is accepted, optionally within a range of start
@@ -26,6 +27,18 @@ public isolated function getNewJoiners(string? startFrom = (), string? startTo =
     stream<NewJoiner, error?> resultStream = atsDbClient->query(getNewJoinersQuery(startFrom, startTo));
     return check from NewJoiner joiner in resultStream
         select joiner;
+}
+
+# Fetch one new joiner by their ATS application.
+#
+# + candidateVacancyId - ATS application ID
+# + return - The new joiner, () when the application isn't a new joiner, or an error
+public isolated function getNewJoiner(int candidateVacancyId) returns NewJoiner|error? {
+    NewJoiner|sql:Error joiner = atsDbClient->queryRow(getNewJoinerQuery(candidateVacancyId));
+    if joiner is sql:NoRowsError {
+        return;
+    }
+    return joiner;
 }
 
 # Why a pair of start-date bounds can't be used, for a 400 response.
