@@ -363,6 +363,9 @@ version = "2.6.6"
 dependencies = [
 	{org = "ballerina", name = "jballerina.java"}
 ]
+modules = [
+	{org = "ballerina", packageName = "url", moduleName = "url"}
+]
 
 [[package]]
 org = "ballerina"
@@ -480,6 +483,7 @@ dependencies = [
 	{org = "ballerina", name = "sql"},
 	{org = "ballerina", name = "test"},
 	{org = "ballerina", name = "time"},
+	{org = "ballerina", name = "url"},
 	{org = "ballerina", name = "uuid"},
 	{org = "ballerinai", name = "observe"},
 	{org = "ballerinai", name = "transaction"},
@@ -496,6 +500,7 @@ modules = [
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.promotion"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.qr"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.scim"},
+	{org = "wso2_open_operations", packageName = "people", moduleName = "people.storage"},
 	{org = "wso2_open_operations", packageName = "people", moduleName = "people.wso2_coin"}
 ]
 

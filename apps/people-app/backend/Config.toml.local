@@ -38,7 +38,8 @@ connectTimeout =
 sslMode = "PREFERRED"
 
 # The ATS database (hris), read by New Joiners. Use a read-only user with SELECT on
-# hris_offer, hris_candidate_vacancy, hris_candidate and hris_vacancy only.
+# hris_offer, hris_candidate_vacancy, hris_candidate, hris_vacancy and
+# hris_job_requisition only.
 [people.ats.atsDbConfig]
 host = ""
 user = ""
@@ -54,6 +55,14 @@ maxConnectionLifeTime =
 minIdleConnections = 
 connectTimeout = 
 sslMode = "PREFERRED"
+
+# The private Azure Blob container holding the onboarding email's attachments, in
+# folders such as LK/Permanent/. The SAS token needs read and list permission only.
+# Left empty, the People App still starts and only onboarding storage calls fail.
+[people.storage.onboardingStorageConfig]
+baseUrl = ""
+container = ""
+sasToken = ""
 
 [people.wso2_coin]
 masterWalletAddress = ""
