@@ -126,3 +126,29 @@ isolated function testASavedEmailReadsAsJson() returns error? {
             {onboardingEmail: "{\"subject\": \"Hi\", \"cc\": []}", status: "DRAFT", sentBy: (), sentOn: ()});
     test:assertEquals(saved, {onboardingEmail: {subject: "Hi", cc: []}, status: "DRAFT", sentBy: (), sentOn: ()});
 }
+
+@test:Config {}
+isolated function testEveryNewJoinerOnThePageHasTheirStatusReadAtOnce() {
+    // The New Joiners list comes from the ATS database, so it can't be joined with recruit: one
+    // query reads the statuses of all the joiners on the page.
+    sql:ParameterizedQuery query = getOnboardingEmailStatusesQuery([7, 8, 9]);
+    string text = flatSql(query);
+    test:assertTrue(text.includes("SELECT candidate_vacancy_id AS candidateVacancyId, onboarding_email_status AS status"),
+            text);
+    test:assertTrue(text.includes("FROM recruit"), text);
+    test:assertTrue(re ` `.replaceAll(text, "").endsWith("candidate_vacancy_idIN(?,?,?)"), text);
+    test:assertEquals(query.insertions, [7, 8, 9]);
+}
+
+@test:Config {}
+isolated function testOnlyJoinersWithASavedOrSentEmailAreRead() {
+    // A recruit row can exist with nothing saved, for example after a draft is reset.
+    string text = flatSql(getOnboardingEmailStatusesQuery([7]));
+    test:assertTrue(text.includes("WHERE onboarding_email_status IS NOT NULL AND candidate_vacancy_id IN"), text);
+}
+
+@test:Config {}
+isolated function testAnEmptyPageAsksTheDatabaseNothing() returns error? {
+    // MySQL refuses an empty IN (), so no joiners means no query.
+    test:assertEquals(check getOnboardingEmailStatuses([]), {});
+}

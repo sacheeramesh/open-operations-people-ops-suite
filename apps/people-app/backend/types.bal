@@ -14,6 +14,7 @@
 // specific language governing permissions and limitations
 // under the License.
 
+import people.ats;
 import people.database;
 import people.onboarding;
 import people.promotion;
@@ -293,6 +294,13 @@ type BulkEmployeeCsvRow record {|
 public type AppConfig record {|
     # Whether maintenance mode is enabled
     boolean isMaintenanceMode = false;
+|};
+
+# A new joiner on the New Joiners list, with where their onboarding email stands.
+type NewJoinerListItem record {|
+    *ats:NewJoiner;
+    # `DRAFT` once HR has saved it, `SENT` once sent, or () when nothing is saved
+    string? onboardingEmailStatus;
 |};
 
 # A new joiner's onboarding email filled in from their template, with the files it attaches.

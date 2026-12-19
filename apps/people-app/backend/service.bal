@@ -1164,9 +1164,10 @@ service http:InterceptableService / on new http:Listener(9090) {
     # + ctx - Request context
     # + startFrom - Earliest start date to include, yyyy-MM-dd; leave out for no lower limit
     # + startTo - Latest start date to include, yyyy-MM-dd; leave out for no upper limit
-    # + return - The new joiners, soonest start first, or 400 when a date can't be used
+    # + return - The new joiners, soonest start first, each with where their onboarding email stands,
+    # or 400 when a date can't be used
     resource function get new\-joiners(http:RequestContext ctx, string? startFrom = (), string? startTo = ())
-        returns ats:NewJoiner[]|http:BadRequest|http:Forbidden|http:InternalServerError {
+        returns NewJoinerListItem[]|http:BadRequest|http:Forbidden|http:InternalServerError {
 
         authorization:CustomJwtPayload|error userInfo = ctx.getWithType(authorization:HEADER_USER_INFO);
         if userInfo is error {
@@ -1186,7 +1187,15 @@ service http:InterceptableService / on new http:Listener(9090) {
             log:printError(customError, newJoiners);
             return <http:InternalServerError>{body: {message: customError}};
         }
-        return newJoiners;
+        // The whole list fails rather than show a sent email as not sent.
+        map<string>|error statuses = database:getOnboardingEmailStatuses(
+                from ats:NewJoiner joiner in newJoiners select joiner.candidateVacancyId);
+        if statuses is error {
+            string customError = "Error getting new joiners";
+            log:printError(customError, statuses);
+            return <http:InternalServerError>{body: {message: customError}};
+        }
+        return withOnboardingEmailStatus(newJoiners, statuses);
     }
 
     # A new joiner's onboarding email: what was sent once it is sent, otherwise HR's draft, otherwise

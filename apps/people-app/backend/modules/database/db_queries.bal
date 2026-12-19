@@ -3491,6 +3491,18 @@ isolated function getRecruitOnboardingEmailQuery(int candidateVacancyId) returns
      FROM recruit
      WHERE candidate_vacancy_id = ${candidateVacancyId}`;
 
+# The saved onboarding email status of each of these new joiners that has one. The New Joiners
+# list comes from the ATS database, so it can't be joined with recruit: this reads a page at once.
+#
+# + candidateVacancyIds - ATS application IDs of the new joiners; at least one, as MySQL refuses
+# an empty IN ()
+# + return - Parameterized query returning each ID with its status
+isolated function getOnboardingEmailStatusesQuery(int[] candidateVacancyIds) returns sql:ParameterizedQuery =>
+    sql:queryConcat(`SELECT candidate_vacancy_id AS candidateVacancyId, onboarding_email_status AS status
+     FROM recruit
+     WHERE onboarding_email_status IS NOT NULL AND candidate_vacancy_id IN (`,
+            sql:arrayFlattenQuery(candidateVacancyIds), `)`);
+
 # The onboarding email kept for one new joiner, locking their row for a send. NOWAIT makes a
 # second send fail at once while the first holds the row, instead of waiting and sending again.
 #

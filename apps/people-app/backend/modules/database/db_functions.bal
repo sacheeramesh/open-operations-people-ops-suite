@@ -2144,6 +2144,21 @@ public isolated function getRecruitOnboardingEmail(int candidateVacancyId) retur
     return toRecruitOnboardingEmail(check row);
 }
 
+# Read where each of these new joiners' onboarding emails stands.
+#
+# + candidateVacancyIds - ATS application IDs of the new joiners
+# + return - `ONBOARDING_EMAIL_DRAFT` or `ONBOARDING_EMAIL_SENT` by application ID, leaving out
+# joiners with nothing saved, or an error
+public isolated function getOnboardingEmailStatuses(int[] candidateVacancyIds) returns map<string>|error {
+    if candidateVacancyIds.length() == 0 {
+        return {};
+    }
+    stream<OnboardingEmailStatusRow, sql:Error?> rows =
+        databaseClient->query(getOnboardingEmailStatusesQuery(candidateVacancyIds));
+    return check map from OnboardingEmailStatusRow row in rows
+        select [row.candidateVacancyId.toString(), row.status];
+}
+
 # Save HR's draft of a new joiner's onboarding email. An email already sent is kept as it is.
 #
 # + candidateVacancyId - ATS application ID of the new joiner

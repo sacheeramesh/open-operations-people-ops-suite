@@ -1472,3 +1472,13 @@ isolated function sentButNotRecorded(int candidateVacancyId, error err) returns 
         }
     };
 }
+
+# New joiners with where each one's onboarding email stands.
+#
+# + newJoiners - New joiners from the ATS
+# + statuses - Saved onboarding email statuses by ATS application ID
+# + return - The new joiners in the same order, each with their status, or () when nothing is saved
+isolated function withOnboardingEmailStatus(ats:NewJoiner[] newJoiners, map<string> statuses)
+        returns NewJoinerListItem[] =>
+    from ats:NewJoiner joiner in newJoiners
+    select {...joiner, onboardingEmailStatus: statuses[joiner.candidateVacancyId.toString()]};

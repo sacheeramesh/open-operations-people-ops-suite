@@ -1835,6 +1835,14 @@ public type RecruitOnboardingEmail record {|
     string? sentOn;
 |};
 
+# One new joiner's saved onboarding email status, from `recruit`.
+type OnboardingEmailStatusRow record {|
+    # ATS application ID of the new joiner
+    int candidateVacancyId;
+    # `ONBOARDING_EMAIL_DRAFT` or `ONBOARDING_EMAIL_SENT`
+    string status;
+|};
+
 # A `recruit` row's onboarding email as the database returns it, with the email as JSON text.
 type RecruitOnboardingEmailRow record {|
     # The saved email as JSON text, or () when nothing is saved
